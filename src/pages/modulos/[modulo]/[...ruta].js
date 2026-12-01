@@ -14,7 +14,7 @@ export async function ALL({params,request,url,redirect,locals}){
  if(['GET','HEAD'].includes(request.method)&&mime[path.extname(target).toLowerCase()]&&!target.includes('/')&&m.id!=='evaluacion-promotores'){
   try{const data=await readFile(path.join(process.cwd(),'legacy',m.id,target));const ext=path.extname(target).toLowerCase();const body=ext==='.html'?renderLegacy(data.toString(),m,locals.user):ext==='.js'||ext==='.css'?rewriteSource(data.toString(),m.id):data;return new Response(request.method==='HEAD'?null:body,{headers:{'Content-Type':mime[ext]}});}catch(e){if(e.code!=='ENOENT')throw e;}
  }
- if(!m.env||!(/^(api\/|uploads\/|imagenes\/)/.test(route)||route==='submit'))return new Response('Ruta no disponible',{status:404});
+ if(!m.env||!(/^(api\/|uploads\/|imagenes\/)/.test(route)||(m.id==='auditoria-estacion'&&route==='submit'&&request.method==='POST')))return new Response('Ruta no disponible',{status:404});
  if(/^api\/(?:mail\/test|debug|seed)(?:[/-]|$)/i.test(route))return new Response('Ruta de diagnóstico deshabilitada',{status:403});
  let upstream;try{upstream=new URL(process.env[m.env]||m.fallback);}catch{return Response.json({error:'URL interna del módulo inválida',message:'URL interna del módulo inválida'},{status:500});}
  if(!['http:','https:'].includes(upstream.protocol))return new Response('Configuración inválida',{status:500});
@@ -26,7 +26,7 @@ export async function ALL({params,request,url,redirect,locals}){
   const response=await fetch(upstream,opts);
   const out=new Headers();for(const k of ['content-type','content-disposition','accept-ranges','content-range']){const v=response.headers.get(k);if(v)out.set(k,v);}
   const loc=response.headers.get('location');if(loc){const targetUrl=new URL(loc,upstream);if(targetUrl.origin!==upstream.origin)return new Response('Redirección externa bloqueada',{status:502});out.set('location',modulePath(m.id)+targetUrl.pathname.replace(/^\//,'')+targetUrl.search);}
-  if(request.method==='HEAD'||[204,304].includes(response.status))return new Response(null,{status:response.status,headers:out});
+  if(request.method==='HEAD'||[204,304].includes(response.status)||([301,302,303,307,308].includes(response.status)&&loc))return new Response(null,{status:response.status,headers:out});
   const type=out.get('content-type')||'';
   if(route.startsWith('api/')&&type.includes('text/html')){console.error('API '+m.id+' regresó HTML: HTTP '+response.status);return Response.json({error:'La API del módulo respondió con una página en lugar de datos. Revisa el puerto y protocolo.',message:'La API del módulo respondió con HTML. Revisa el puerto y protocolo.'},{status:502});}
   if(type.includes('application/json')){const body=await response.text();try{return new Response(JSON.stringify(rewritePayload(JSON.parse(body),m.id)),{status:response.status,headers:out});}catch{return new Response(body,{status:response.status,headers:out});}}

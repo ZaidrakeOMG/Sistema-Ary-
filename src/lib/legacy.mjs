@@ -2,9 +2,9 @@ import {modulePath,modules,canUse,isAdmin} from './modules.mjs';
 const rootPattern = /(["'`])\/(?!\/)(?=(?:api(?:[/?]|["'`])|uploads\/|imagenes\/|submit\b|(?:index|abitacora|bitacora|apendientes|pendientesjg|aprobar|ajustes|detalle|reportes|pipas|costos|ayuda)\.html\b|(?:pendientesjg|pendientes|aprobar|ajustes|detalle|bitacora|reportes)(?:[/?]|["'`])|[\w.-]+\.(?:js|css|mp3|png|jpg|ico)\b))/gi;
 export function rewriteSource(s,id){
  const prefix=modulePath(id).slice(0,-1);
- const original=id==='inventarios-combustible'?s.replace(/document\.body\.innerHTML\s*=/g,";(document.getElementById('ary-legacy-content') || document.body).innerHTML ="):s;
+ const original=['inventarios-combustible','auditoria-estacion'].includes(id)?s.replace(/document\.body\.innerHTML\s*=/g,";(document.getElementById('ary-legacy-content') || document.body).innerHTML ="):s;
  return original.replace(/location\.origin\.includes\(['"]localhost['"]\)\s*\?\s*['"]http:\/\/localhost:3000\/api['"]\s*:\s*['"]\/api['"]/g,"'/api'")
- .replace(/window\.API_BASE\s*\|\|\s*["']["']/g,JSON.stringify(prefix))
+ .replace(/window\.(?:API_BASE|API_URL)\s*\|\|\s*["']["']/g,JSON.stringify(prefix))
  .replace(rootPattern,(_,q)=>q+prefix+'/')
  .replace(/(location\.href\s*=\s*["'])\/(["'])/g,'$1'+prefix+'/$2')
  .replace(/((?:href|action)\s*=\s*["'])\/(["'])/gi,'$1'+prefix+'/$2');
@@ -25,7 +25,7 @@ export function renderLegacy(html,m,user){
  let result=rewriteSource(html,m.id);
  result=result.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+'<base href="'+base+'">');
  result=result.replace(/<\/head>/i,'<link rel="stylesheet" href="/ary-shell.css"></head>');
- result=result.replace(/<body(?:\s[^>]*)?>/i,tag=>tag+bar+(m.id==='inventarios-combustible'?'<div id="ary-legacy-content" style="display:contents">':''));
- if(m.id==='inventarios-combustible')result=result.replace(/<\/body>/i,'</div></body>');
+ result=result.replace(/<body(?:\s[^>]*)?>/i,tag=>tag+bar+(['inventarios-combustible','auditoria-estacion'].includes(m.id)?'<div id="ary-legacy-content" style="display:contents">':''));
+ if(['inventarios-combustible','auditoria-estacion'].includes(m.id))result=result.replace(/<\/body>/i,'</div></body>');
  return result;
 }

@@ -1,6 +1,6 @@
 {
   "name": "sistema-ary",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,7 +13,8 @@
     "crear-bd": "node --env-file=.env scripts/crear-bd.mjs --importar",
     "verificar-login": "node --env-file=.env scripts/check-login.mjs",
     "configurar-superadmin": "node --env-file=.env scripts/configurar-superadmin.mjs",
-    "diagnosticar-inventarios": "node scripts/diagnosticar-inventarios.mjs"
+    "diagnosticar-inventarios": "node scripts/diagnosticar-inventarios.mjs",
+    "verificar-sistema": "node --env-file=.env scripts/verificar-sistema.mjs"
   },
   "dependencies": {
     "astro": "^5.16.0",

@@ -165,6 +165,49 @@ app.get('/api/auditorias', async (req, res) => {
   }
 });
 // --- DETALLE de una auditoría (encabezado + todas las secciones) ---
+// --- EXPORTAR A EXCEL ---
+app.get('/api/auditorias/export-excel', async (req, res) => {
+  try {
+    const { desde, hasta, nombre } = req.query;
+    const p = await getPool();
+    const r = await p.request()
+      .input('desde', mssql.Date, desde || null)
+      .input('hasta', mssql.Date, hasta || null)
+      .input('nombre', mssql.NVarChar(200), nombre ? `%${nombre}%` : null)
+      .query(`
+        SELECT 
+          a.auditoria_id     AS ID,
+          CONVERT(varchar(10), a.fecha, 120) AS Fecha,
+          a.turno            AS Turno,
+          est.nombre         AS Estacion,
+          col.nombre         AS Colaborador,
+          CONVERT(varchar(19), a.creado_en, 120) AS CreadoEn
+        FROM dbo.auditorias a
+        JOIN dbo.estaciones    est ON est.estacion_id    = a.estacion_id
+        JOIN dbo.colaboradores col ON col.colaborador_id = a.colaborador_id
+        WHERE 
+          (@desde IS NULL OR a.fecha >= @desde) AND
+          (@hasta IS NULL OR a.fecha <= @hasta) AND
+          (@nombre IS NULL OR col.nombre LIKE @nombre)
+        ORDER BY a.fecha DESC, a.auditoria_id DESC
+      `);
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Auditorías');
+
+    sheet.columns = Object.keys(r.recordset[0] || {}).map(k => ({ header: k, key: k }));
+    r.recordset.forEach(row => sheet.addRow(row));
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="bitacora_auditorias.xlsx"');
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    console.error(err);
+    res.status(500).send('Error al exportar Excel');
+  }
+});
+
 app.get('/api/auditorias/:id', async (req, res) => {
   try {
     const id = Number(req.params.id);
@@ -208,49 +251,6 @@ app.get('/api/auditorias/:id', async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).send('Error al leer auditoría');
-  }
-});
-
-// --- EXPORTAR A EXCEL ---
-app.get('/api/auditorias/export-excel', async (req, res) => {
-  try {
-    const { desde, hasta, nombre } = req.query;
-    const p = await getPool();
-    const r = await p.request()
-      .input('desde', mssql.Date, desde || null)
-      .input('hasta', mssql.Date, hasta || null)
-      .input('nombre', mssql.NVarChar(200), nombre ? `%${nombre}%` : null)
-      .query(`
-        SELECT 
-          a.auditoria_id     AS ID,
-          CONVERT(varchar(10), a.fecha, 120) AS Fecha,
-          a.turno            AS Turno,
-          est.nombre         AS Estacion,
-          col.nombre         AS Colaborador,
-          CONVERT(varchar(19), a.creado_en, 120) AS CreadoEn
-        FROM dbo.auditorias a
-        JOIN dbo.estaciones    est ON est.estacion_id    = a.estacion_id
-        JOIN dbo.colaboradores col ON col.colaborador_id = a.colaborador_id
-        WHERE 
-          (@desde IS NULL OR a.fecha >= @desde) AND
-          (@hasta IS NULL OR a.fecha <= @hasta) AND
-          (@nombre IS NULL OR col.nombre LIKE @nombre)
-        ORDER BY a.fecha DESC, a.auditoria_id DESC
-      `);
-
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Auditorías');
-
-    sheet.columns = Object.keys(r.recordset[0] || {}).map(k => ({ header: k, key: k }));
-    r.recordset.forEach(row => sheet.addRow(row));
-
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename="bitacora_auditorias.xlsx"');
-    await workbook.xlsx.write(res);
-    res.end();
-  } catch (err) {
-    console.error(err);
-    res.status(500).send('Error al exportar Excel');
   }
 });
 

@@ -2384,6 +2384,22 @@ app.put("/api/settings", async (req, res) => {
   }
 });
 
+app.get("/api/colaboradores", async (req, res) => {
+  try {
+    const q=String(req.query.q||"").trim().slice(0,200);
+    if(!q)return res.json([]);
+    const pool=await getPool();
+    const result=await pool.request().input("q",sql.NVarChar(200),q).query(`
+      SELECT DISTINCT TOP (30) LTRIM(RTRIM([COLABORADOR])) AS nombre
+      FROM ary.Usuarios
+      WHERE [COLABORADOR] IS NOT NULL AND LTRIM(RTRIM([COLABORADOR]))<>''
+        AND [COLABORADOR] LIKE '%'+@q+'%'
+      ORDER BY nombre
+    `);
+    res.json(result.recordset.map(row=>row.nombre));
+  } catch(e){console.error("Colaboradores:",e.message);res.status(500).json({error:"No se pudo consultar colaboradores"});}
+});
+
 app.get("/api/bitacora", async (req, res) => {
   try {
     const colaborador = String(req.query.colaborador || "").trim();

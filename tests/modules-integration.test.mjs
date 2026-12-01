@@ -1,0 +1,6 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {rewriteSource,renderLegacy} from '../src/lib/legacy.mjs';import {moduleById} from '../src/lib/modules.mjs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+test('auditoria reportes uses module API',()=>{const s=rewriteSource('const api = window.API_URL || "";','auditoria-estacion');assert.ok(s.includes('"/modulos/auditoria-estacion"'));});
+test('auditoria body replacement preserves portal',()=>{const m=moduleById('auditoria-estacion');const h=renderLegacy('<html><head></head><body>x</body></html>',m,{id:1,activo:true,apps:[m.permission]});assert.ok(h.includes('ary-legacy-content'));assert.ok(rewriteSource("document.body.innerHTML = 'x'",m.id).includes('ary-legacy-content'));});
+test('capacitacion export before detail route',()=>{const s=read('services/capacitacion-nuevos/server.js');assert.ok(s.indexOf("app.get('/api/auditorias/export-excel'")<s.indexOf("app.get('/api/auditorias/:id'"));});
+test('revision collaborator lookup exists before catch-all',()=>{const s=read('services/revision-encargados/server.js');assert.ok(s.includes('app.get("/api/colaboradores"'));assert.ok(s.indexOf('app.get("/api/colaboradores"')<s.indexOf('app.get(/.*/'));});
