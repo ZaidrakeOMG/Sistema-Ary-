@@ -1768,7 +1768,13 @@ function render() {
   }
 }
 
+let cargaCostosVersion=0
+function mostrarEstadoCostos(texto, error=false){
+  let el=document.getElementById('ary-costos-estado');if(!el){el=document.createElement('p');el.id='ary-costos-estado';el.setAttribute('role','status');el.style.cssText='margin:12px 0;padding:12px;border-radius:10px;font-weight:600';$('#reportePrincipal').before(el)}
+  el.textContent=texto;el.hidden=!texto;el.style.background=error?'#fff1f2':'#eef2ff';el.style.color=error?'#9f1239':'#334155';
+}
 async function cargarCostos() {
+  const version=++cargaCostosVersion;mostrarEstadoCostos('Consultando costos en la base original...');
   const fecha = $('#fechaCosto').value || fechaHoyISO()
   const fechaAnterior = fechaMasDiasISO(fecha, -1)
   const fechaDosDiasAntes = fechaMasDiasISO(fecha, -2)
@@ -1788,21 +1794,29 @@ async function cargarCostos() {
       fetchJson(`/api/costos/compras?fecha=${encodeURIComponent(fechaDosDiasAntes)}`)
     ])
 
+    if(version!==cargaCostosVersion)return;
+    for(const respuesta of [respuestaActual,respuestaAnterior,respuestaDosDiasAntes]){if(!Array.isArray(respuesta)&&!['data','recordset','rows'].some(k=>Array.isArray(respuesta?.[k])))throw new Error('La API de costos no devolvió una lista válida');}
     state.registros = normalizarRespuestaLista(respuestaActual)
     state.registrosAnterior = normalizarRespuestaLista(respuestaAnterior)
     state.registrosDosDiasAntes = normalizarRespuestaLista(respuestaDosDiasAntes)
 
     render()
-    notify((state.registros.length || state.registrosAnterior.length) ? 'Costos cargados' : 'No hay datos para esa fecha')
+    const rows=[...state.registros,...state.registrosAnterior];
+    const conImportes=state.registros.some(r=>numberValue(r.precio_unitario)!==0)||state.registrosAnterior.some(r=>numberValue(r.inventario_final)!==0);
+    const formatoValido=rows.length===0||rows.every(r=>Object.hasOwn(r,'estacion')&&Object.hasOwn(r,'producto')&&Object.hasOwn(r,'precio_unitario')&&Object.hasOwn(r,'inventario_final'));
+    mostrarEstadoCostos(!formatoValido?'La API devolvió columnas distintas de las esperadas; revisa el procedimiento sp_CalcularCostosComprasDia.':conImportes?'Datos consultados correctamente.':rows.length?'La consulta respondió, pero no hay CU del día ni inventario final del día anterior distintos de cero. Selecciona una fecha con capturas.':'No hay registros de costos para la fecha elegida ni para el día anterior.',!formatoValido);
+    notify(conImportes?'Costos cargados':'Consulta terminada sin importes visibles')
   } catch (error) {
+    if(version!==cargaCostosVersion)return;
     console.error('ERROR COSTOS:', error)
     state.registros = []
     state.registrosAnterior = []
     state.registrosDosDiasAntes = []
     render()
+    mostrarEstadoCostos('Error de consulta: '+(error.message||'No se pudieron cargar los costos'),true);
     notify(error.message || 'No se pudieron cargar los costos')
   } finally {
-    state.cargando = false
+    if(version===cargaCostosVersion)state.cargando = false
   }
 }
 

@@ -5,6 +5,7 @@ import {parseEnv} from 'node:util';
 import net from 'node:net';
 import path from 'node:path';
 import {services,directory,root,integratedURL} from './services.mjs';
+import {checkDatabase,originalConfigCheck} from './check-databases.mjs';
 const children=[];let closing=false;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const listening=(port)=>new Promise(resolve=>{const c=net.connect({port,host:'127.0.0.1'});let done=false;const finish=v=>{if(done)return;done=true;c.destroy();resolve(v)};c.setTimeout(750);c.once('connect',()=>finish(true));c.once('error',()=>finish(false));c.once('timeout',()=>finish(false))});
@@ -26,6 +27,11 @@ try{
   configs.push({s,dir,config});
  }
  if(!await free(Number(process.env.PORT||8788)))throw new Error('Puerto del portal ocupado.');
+ console.log('Verificando las seis conexiones SQL y sus tablas (solo lectura)...');
+ const results=await Promise.all([checkDatabase('portal',process.env).then(r=>({apartado:'portal',...r})),...configs.map(async ({s,config})=>({apartado:s.id,...await checkDatabase(s.id,config)}))]);
+ console.table(results);
+ for(const {s,config} of configs){const match=await originalConfigCheck(s,config);if(match.estado!=='OK')console.warn(s.id+': '+match.detalle);}
+ if(results.some(r=>r.estado==='ERROR'))console.warn('Hay conexiones o esquemas pendientes. El portal se iniciará para diagnóstico; revisa las filas ERROR.');
  for(const {s,dir,config} of configs){
   if(closing)break;
   const inherited=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|PROGRAMFILES|PROGRAMFILES\(X86\)|PROGRAMDATA|SYSTEMDRIVE|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|OS|LANG|LC_ALL|TZ|NODE_EXTRA_CA_CERTS)$/i.test(k)));

@@ -2,16 +2,17 @@ import sql from 'mssql';
 import {readFile,access} from 'node:fs/promises';
 import {parseEnv} from 'node:util';
 import {services,directory,integratedURL} from './services.mjs';
+import {checkDatabase,originalConfigCheck} from './check-databases.mjs';
 const results=[];const line=(apartado,estado,detalle)=>results.push({apartado,estado,detalle});
 const routes={
  'revision-encargados':['/api/estaciones','/api/checklist-definiciones','/api/colaboradores?q=ARY'],
- 'capacitacion-nuevos':['/api/estaciones','/api/colaboradores'],
+ 'capacitacion-nuevos':['/api/estaciones','/api/colaboradores','/api/auditorias'],
  'evaluacion-promotores':['/api/estaciones','/api/checklist-definiciones'],
- 'auditoria-estacion':['/api/stations','/api/checklists','/api/reportes/catalogos'],
- 'inventarios-combustible':['/api/estaciones','/api/productos','/api/inventarios?fecha='+new Date().toISOString().slice(0,10)]
+ 'auditoria-estacion':['/api/stations','/api/checklists','/api/reportes/catalogos','/api/checks'],
+ 'inventarios-combustible':['/api/estaciones','/api/productos','/api/inventarios?fecha='+new Date().toISOString().slice(0,10),'/api/costos/compras?fecha='+new Date().toISOString().slice(0,10),'/api/pipas/promedios?fecha='+new Date().toISOString().slice(0,10)]
 };
 async function checkService(s){
- try{const cfg=parseEnv(await readFile(directory(s)+'/.env','utf8'));if(!cfg.SQL_DATABASE||!cfg.SQL_SERVER)throw new Error('Falta SQL_DATABASE o SQL_SERVER');line(s.id,'CONFIG','BD: '+cfg.SQL_DATABASE+' / '+cfg.SQL_SERVER);}
+ try{const cfg=parseEnv(await readFile(directory(s)+'/.env','utf8'));if(!cfg.SQL_DATABASE||!cfg.SQL_SERVER)throw new Error('Falta SQL_DATABASE o SQL_SERVER');line(s.id,'CONFIG','BD: '+cfg.SQL_DATABASE+' / '+cfg.SQL_SERVER);const db=await checkDatabase(s.id,cfg);line(s.id+' SQL',db.estado,db.detalle);const compare=await originalConfigCheck(s,cfg);line(s.id+' original',compare.estado,compare.detalle);}
  catch(e){line(s.id,'AVISO','Configuracion integrada: '+e.message);}
  const base=process.argv.includes('--original')?(process.env[s.variable]||'http://127.0.0.1:'+s.originalPort):integratedURL(s);line(s.id,'URL',base);
  for(const route of routes[s.id]){

@@ -1,6 +1,6 @@
 {
   "name": "sistema-ary",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,7 +16,8 @@
     "diagnosticar-inventarios": "node scripts/diagnosticar-inventarios.mjs",
     "verificar-sistema": "node --env-file=.env scripts/verificar-sistema.mjs",
     "start:portal": "node --env-file=.env ./dist/server/entry.mjs",
-    "importar-env": "node scripts/importar-env.mjs"
+    "importar-env": "node scripts/importar-env.mjs",
+    "verificar-bases": "node --env-file=.env scripts/verificar-bases.mjs"
   },
   "dependencies": {
     "astro": "^5.16.0",
