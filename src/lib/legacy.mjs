@@ -1,0 +1,25 @@
+import {modulePath} from './modules.mjs';
+const rootPattern = /(["'`])\/(?!\/)(?=(?:api(?:[/?]|["'`])|uploads\/|imagenes\/|submit\b|(?:index|abitacora|bitacora|apendientes|pendientesjg|aprobar|ajustes|detalle|reportes|pipas|costos|ayuda)\.html\b|(?:pendientesjg|pendientes|aprobar|ajustes|detalle|bitacora|reportes)(?:[/?]|["'`])|[\w.-]+\.(?:js|css|mp3|png|jpg|ico)\b))/gi;
+export function rewriteSource(s,id){
+ const prefix=modulePath(id).slice(0,-1);
+ return s.replace(/location\.origin\.includes\(['"]localhost['"]\)\s*\?\s*['"]http:\/\/localhost:3000\/api['"]\s*:\s*['"]\/api['"]/g,"'/api'")
+ .replace(/window\.API_BASE\s*\|\|\s*["']["']/g,JSON.stringify(prefix))
+ .replace(rootPattern,(_,q)=>q+prefix+'/')
+ .replace(/((?:href|action)\s*=\s*["'])\/(["'])/gi,'$1'+prefix+'/$2');
+}
+export function rewritePayload(value,id){
+ const prefix=modulePath(id).slice(0,-1);
+ if(typeof value==='string'&&/^\/(?:uploads|imagenes)\//.test(value))return prefix+value;
+ if(Array.isArray(value))return value.map(v=>rewritePayload(v,id));
+ if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,rewritePayload(v,id)]));
+ return value;
+}
+export const escapeHtml=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+export function renderLegacy(html,m){
+ const base=modulePath(m.id);
+ const bar='<nav id="ary-module-bar" aria-label="Sistema ARY"><a href="/"><img src="/ary-logo.png" alt="ARY"> <span>Centro de aplicaciones</span></a><strong>'+escapeHtml(m.name)+'</strong><form action="/api/logout" method="post"><button type="submit">Cerrar sesión</button></form></nav>';
+ let result=rewriteSource(html,m.id);
+ result=result.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+'<base href="'+base+'"><link rel="stylesheet" href="/ary-shell.css">');
+ result=result.replace(/<body(?:\s[^>]*)?>/i,tag=>tag+bar);
+ return result;
+}

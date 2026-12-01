@@ -1,0 +1,923 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+  <meta name="theme-color" content="#6366f1"/>
+  <title>Guía Semanal — ARY | PDF ajustado con observaciones</title>
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <!-- ✅ Tailwind "components" -->
+  <style type="text/tailwindcss">
+    @layer components {
+      .card { @apply bg-white rounded-2xl shadow-xl p-4 sm:p-6 transition-all duration-300 hover:shadow-2xl; }
+
+      .input, .select, .textarea {
+        @apply border border-gray-200 rounded-xl px-4 py-2 w-full transition-all duration-200 placeholder-gray-400 text-base;
+      }
+
+      .th, .td { @apply px-3 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm; }
+
+      .badge {
+        @apply inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold tracking-wide uppercase;
+      }
+    }
+  </style>
+
+  <style>
+    :root {
+      --color-primary: #6366f1;
+      --color-secondary: #f59e0b;
+      --color-success: #10b981;
+      --color-danger:  #ef4444;
+
+      --bg-soft: #0ea5e9;
+      --bg-soft-2: #22d3ee;
+
+      --day-1: #eef2ff;
+      --day-2: #ecfeff;
+      --day-3: #f0fdf4;
+      --day-4: #fff7ed;
+      --day-5: #fef2f2;
+      --day-6: #fdf4ff;
+      --day-7: #fff1f2;
+
+      --index-col-width: 48px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    .input, .select, .textarea {
+      box-shadow: inset 0 0 0 1px rgba(99,102,241,.06);
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      outline: none;
+      box-shadow:
+        0 0 0 4px rgba(99,102,241,.15),
+        inset 0 0 0 1px var(--color-primary);
+      border-color: var(--color-primary);
+    }
+
+    header h1 span {
+      background: linear-gradient(90deg, var(--bg-soft), var(--bg-soft-2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .table-wrap {
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
+    }
+
+    .table-shell {
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 10px 30px rgba(2,6,23,.06);
+      background: white;
+    }
+
+    table { border-spacing: 0; }
+
+    .th {
+      color: #0f172a;
+      font-weight: 800;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      border-bottom: 2px solid #e2e8f0;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      white-space: nowrap;
+    }
+
+    .td { border-bottom: 1px solid #eef2f7; }
+
+    thead th:nth-child(3) { background: var(--day-1); }
+    thead th:nth-child(4) { background: var(--day-2); }
+    thead th:nth-child(5) { background: var(--day-3); }
+    thead th:nth-child(6) { background: var(--day-4); }
+    thead th:nth-child(7) { background: var(--day-5); }
+    thead th:nth-child(8) { background: var(--day-6); }
+    thead th:nth-child(9) { background: var(--day-7); }
+
+    #tbody tr:not(.group-header):nth-child(odd) { background: #ffffff; }
+    #tbody tr:not(.group-header):nth-child(even) { background: #f8fafc; }
+    #tbody tr:not(.group-header):hover {
+      background: linear-gradient(90deg, rgba(99,102,241,.06), rgba(34,211,238,.06));
+      transition: background .15s ease;
+    }
+
+    .group-header td {
+      font-weight: 900;
+      font-size: .75rem;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: #1e293b;
+      padding: .6rem 1rem;
+      background: linear-gradient(90deg, rgba(99,102,241,.12), rgba(34,211,238,.12));
+      border-top: 4px solid rgba(99,102,241,.35);
+      border-bottom: none !important;
+    }
+
+    @media (min-width: 640px) {
+      .sticky-col { position: sticky; z-index: 10; background: inherit; }
+      .sticky-col.index { left: 0; z-index: 30; }
+      .sticky-col.concepto {
+        left: var(--index-col-width);
+        z-index: 25;
+        box-shadow: 8px 0 10px -8px rgba(15,23,42,.12);
+        background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      }
+      .group-header { position: sticky; top: 0; z-index: 40; }
+    }
+
+    table th:nth-child(n+3):not(:last-child),
+    table td:nth-child(n+3):not(:last-child) {
+      border-right: 2px solid #eef2f7;
+    }
+    table th:last-child, table td:last-child { border-right: 2px solid #e2e8f0; }
+
+    input[type="radio"].si, input[type="radio"].no {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 0;
+      height: 0;
+      position: absolute;
+      opacity: 0;
+    }
+
+    label.inline-flex span {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: .35rem .6rem;
+      border-radius: 9999px;
+      font-weight: 800;
+      font-size: .68rem;
+      border: 1px solid #e5e7eb;
+      color: #334155;
+      background: #ffffff;
+      transition: all .15s ease;
+      box-shadow: 0 1px 0 rgba(2,6,23,.04);
+      min-width: 44px;
+      min-height: 36px;
+      user-select: none;
+    }
+
+    label.inline-flex:hover span {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(2,6,23,.06);
+    }
+
+    input[type="radio"].si:checked + span {
+      background: linear-gradient(180deg, rgba(16,185,129,1), rgba(16,185,129,.9));
+      border-color: rgba(16,185,129,.85);
+      color: white;
+      box-shadow: 0 4px 12px rgba(16,185,129,.35);
+    }
+    input[type="radio"].no:checked + span {
+      background: linear-gradient(180deg, rgba(239,68,68,1), rgba(239,68,68,.9));
+      border-color: rgba(239,68,68,.85);
+      color: white;
+      box-shadow: 0 4px 12px rgba(239,68,68,.35);
+    }
+
+    tbody td:nth-child(3) { background: linear-gradient(180deg, var(--day-1), #fff 45%); }
+    tbody td:nth-child(4) { background: linear-gradient(180deg, var(--day-2), #fff 45%); }
+    tbody td:nth-child(5) { background: linear-gradient(180deg, var(--day-3), #fff 45%); }
+    tbody td:nth-child(6) { background: linear-gradient(180deg, var(--day-4), #fff 45%); }
+    tbody td:nth-child(7) { background: linear-gradient(180deg, var(--day-5), #fff 45%); }
+    tbody td:nth-child(8) { background: linear-gradient(180deg, var(--day-6), #fff 45%); }
+    tbody td:nth-child(9) { background: linear-gradient(180deg, var(--day-7), #fff 45%); }
+
+    @media (max-width: 640px) {
+      label.inline-flex span{
+        padding: .55rem .8rem;
+        font-size: .78rem;
+        min-width: 44px;
+        min-height: 44px;
+      }
+      .pill-row { gap: .5rem !important; }
+    }
+
+    @media (hover: none) {
+      #tbody tr:not(.group-header):hover { background: inherit; }
+      label.inline-flex:hover span { transform: none; box-shadow: 0 1px 0 rgba(2,6,23,.04); }
+    }
+
+    /* =========================
+       PDF BONITO EN 1 SOLA HOJA
+       ========================= */
+    #pdfArea {
+      display: none;
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 297mm;
+      height: 210mm;
+      background: #fff;
+      color: #111827;
+      font-family: Inter, Arial, sans-serif;
+      box-sizing: border-box;
+      z-index: -9999;
+      pointer-events: none;
+      opacity: 1;
+    }
+
+    #pdfArea.pdf-generating {
+      display: block;
+      z-index: 99999;
+      pointer-events: none;
+    }
+
+    #pdfArea * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .pdf-page {
+      width: 297mm;
+      height: 210mm;
+      padding: 4mm;
+      overflow: hidden;
+      background: #fff;
+      position: relative;
+    }
+
+    .pdf-content {
+      width: 100%;
+      transform-origin: top left;
+    }
+
+    .pdf-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      border-bottom: 2px solid #6366f1;
+      padding-bottom: 3px;
+      margin-bottom: 3px;
+    }
+
+    .pdf-title {
+      font-size: 18px;
+      font-weight: 900;
+      margin: 0;
+      color: #111827;
+    }
+
+    .pdf-subtitle {
+      font-size: 9px;
+      margin: 0;
+      color: #4b5563;
+      font-weight: 600;
+    }
+
+    .pdf-meta {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
+      gap: 4px;
+      margin-bottom: 4px;
+    }
+
+    .pdf-meta div {
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      padding: 3px 5px;
+      font-size: 8px;
+      min-height: 22px;
+    }
+
+    .pdf-meta b {
+      display: block;
+      font-size: 7px;
+      color: #4b5563;
+      text-transform: uppercase;
+      letter-spacing: .03em;
+      margin-bottom: 1px;
+    }
+
+    .pdf-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 8.2px;
+      line-height: 1.08;
+    }
+
+    .pdf-table th,
+    .pdf-table td {
+      border: 1px solid #dbe1ea;
+      padding: 2.3px 2.5px;
+      vertical-align: middle;
+      word-break: break-word;
+    }
+
+    .pdf-table th {
+      background: #eef2ff;
+      font-weight: 900;
+      text-transform: uppercase;
+      text-align: center;
+      color: #111827;
+    }
+
+    .pdf-table .num { width: 8mm; text-align: center; font-weight: 800; }
+    .pdf-table .concepto { width: 100mm; text-align: left; font-weight: 700; }
+    .pdf-table .dia { width: 25.5mm; text-align: center; font-weight: 800; }
+
+    .pdf-cat td {
+      background: #e0f2fe;
+      color: #0f172a;
+      font-weight: 900;
+      text-transform: uppercase;
+      font-size: 7.8px;
+      padding: 2px 3px;
+    }
+
+    .pdf-si { color: #047857; font-weight: 900; }
+    .pdf-no { color: #b91c1c; font-weight: 900; }
+    .pdf-empty { color: #9ca3af; }
+
+    .pdf-obs-title {
+      margin: 4px 0 2px;
+      font-size: 10px;
+      font-weight: 900;
+      color: #111827;
+    }
+
+    .pdf-obs-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+    }
+
+    .pdf-obs-box {
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      padding: 4px;
+      min-height: 43mm;
+      max-height: 43mm;
+      overflow: hidden;
+      font-size: 8px;
+      line-height: 1.2;
+    }
+
+    .pdf-obs-box b {
+      display: block;
+      font-size: 7px;
+      margin-bottom: 1px;
+      color: #4338ca;
+      text-transform: uppercase;
+    }
+
+    @media print {
+      @page { size: A4 landscape; margin: 4mm; }
+      body > *:not(#pdfArea) { display: none !important; }
+      #pdfArea {
+        position: static !important;
+        left: auto !important;
+        top: auto !important;
+        width: 297mm !important;
+        min-height: 210mm !important;
+        padding: 0 !important;
+      }
+      .pdf-page {
+        width: 297mm !important;
+        height: 210mm !important;
+        margin: 0 auto !important;
+        padding: 4mm !important;
+      }
+    }
+
+  </style>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+</head>
+
+<body class="bg-gray-50 min-h-screen">
+  <div class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+    <header class="mb-8">
+      <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-900 leading-tight">
+        Guía Semanal <span>— ARY</span>
+      </h1>
+
+      <div class="mt-4">
+        <a href="abitacora.html"
+           class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--color-primary)] text-white font-semibold hover:bg-blue-800 shadow-md transition-colors duration-150">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+            <path d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h8a1 1 0 00.8-.4l4-5a1 1 0 000-1.2l-4-5A1 1 0 0012 5H4z"/>
+          </svg>
+          Abrir Bitácora
+        </a>
+        <a href="reportes.html"
+           class="ml-2 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-600 text-white font-semibold hover:bg-emerald-700 shadow-md transition-colors duration-150">
+          📊 Reportes
+        </a>
+      </div>
+    </header>
+
+    <div class="card mb-8">
+      <h2 class="text-lg sm:text-xl font-semibold mb-4 text-gray-800 border-b pb-2">Datos de la Evaluación</h2>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div>
+          <label class="text-xs font-bold uppercase text-gray-500 block mb-1">Nombre de quien aplicó la guía</label>
+          <input id="nombreAplica" class="input" placeholder="Ej. GERARDO GUERRA" autocomplete="name" />
+        </div>
+
+        <div>
+          <label class="text-xs font-bold uppercase text-gray-500 block mb-1">Nombre del colaborador evaluado</label>
+          <input id="colaborador" class="input" placeholder="Ej. YURIKO GARCIA" autocomplete="off" />
+        </div>
+
+        <div>
+          <label class="text-xs font-bold uppercase text-gray-500 block mb-1">Fecha de Aplicación</label>
+          <input id="fecha" type="date" class="input" />
+        </div>
+
+        <div>
+          <label class="text-xs font-bold uppercase text-gray-500 block mb-1">Estación de Servicio</label>
+          <select id="estacion" class="select"></select>
+        </div>
+      </div>
+    </div>
+
+    <!-- ✅ NUEVO: Observaciones por apartado -->
+    <div class="card mb-8">
+      <div class="flex items-start justify-between gap-4 border-b pb-3">
+        <div>
+          <h2 class="text-lg sm:text-xl font-semibold text-gray-800">Observaciones por Apartado</h2>
+          <p class="text-sm text-gray-600 mt-1">
+            Escribe observaciones generales para cada categoría (se guardan en <b>OBSERVACIONES_APARTADO</b>).
+          </p>
+        </div>
+        <span class="badge bg-indigo-50 text-indigo-700 border border-indigo-200">Opcional</span>
+      </div>
+
+      <div id="obsWrap" class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+      <p class="text-xs text-gray-500 mt-3">
+        Nota: el título del apartado debe coincidir con el de la matriz (ej. “BITÁCORAS”, “OPERACIÓN DIARIA”…).
+      </p>
+    </div>
+
+    <div class="card">
+      <h2 class="text-lg sm:text-xl font-semibold mb-4 text-gray-800 border-b pb-2">Matriz de Conceptos</h2>
+
+      <div class="table-shell">
+        <div class="table-wrap overflow-x-auto">
+          <table class="w-full min-w-[980px] border-separate" style="border-spacing: 0;">
+            <thead>
+              <tr>
+                <th class="th w-12 sticky-col index">#</th>
+                <th class="th text-left min-w-[300px] sticky-col concepto">Concepto</th>
+                <th class="th">Lunes</th>
+                <th class="th">Martes</th>
+                <th class="th">Miércoles</th>
+                <th class="th">Jueves</th>
+                <th class="th">Viernes</th>
+                <th class="th">Sábado</th>
+                <th class="th">Domingo</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-8 flex flex-col sm:flex-row sm:items-center gap-4">
+      <button id="btnGuardar"
+        class="px-8 py-3 rounded-full bg-[var(--color-primary)] text-white font-bold hover:bg-blue-800 shadow-lg shadow-blue-200 transition-all duration-200 text-lg flex items-center justify-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+          <path d="M5 4a2 2 0 00-2 2v6H2.5A2.5 2.5 0 000 14.5v3A2.5 2.5 0 002.5 20h15A2.5 2.5 0 0020 17.5v-3A2.5 2.5 0 0017.5 12H17V6a2 2 0 00-2-2h-3a2 2 0 00-2-2H8a2 2 0 00-2 2H5zm1 2h8v4H6V6zM4 12v5h12v-5H4z"/>
+        </svg>
+        Guardar Evaluación
+      </button>
+
+      <a href="abitacora.html"
+        class="px-6 py-3 rounded-full bg-white text-[var(--color-primary)] font-bold border border-[var(--color-primary)] hover:bg-blue-50 shadow-sm transition-all duration-200 text-base text-center">
+        Ver Bitácora
+      </a>
+
+      <a href="reportes.html"
+        class="px-6 py-3 rounded-full bg-indigo-600 text-white font-bold hover:bg-indigo-700 shadow-lg shadow-indigo-100 transition-all duration-200 text-base text-center">
+        📊 Ver Reportes
+      </a>
+
+      <button id="btnDescargarPdf" type="button"
+        class="px-6 py-3 rounded-full bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-100 transition-all duration-200 text-base text-center">
+        Descargar PDF
+      </button>
+
+      <span id="msg" class="text-sm text-gray-500 font-medium"></span>
+    </div>
+  </div>
+
+
+
+  <!-- Área oculta que se convierte en PDF. No se ve en pantalla. -->
+  <div id="pdfArea" aria-hidden="true"></div>
+
+  <script>
+    const CATS = [
+      {
+        nombre: "BITÁCORAS",
+        items: [
+          "DESCARGA DE PRODUCTOS (PIPAS)",
+          "MANTENIMIENTO OPERACIÓN DIARIA",
+          "OPERACIÓN GENERAL",
+          "BITÁCORAS DE CAMBIOS DE PRECIO",
+          "INVENTARIO DE PRODUCTOS EXISTENCIA EN TANQUES",
+        ]
+      },
+      {
+        nombre: "OPERACIÓN DIARIA",
+        items: [
+          "ELABORACIÓN Y REPORTES DE VENTAS DIARIAS",
+          "ELABORACIÓN DE ARQUEOS DE CAJA CHICA",
+          "ELABORACIÓN DE INVENTARIOS DE EXISTENCIAS ALMACÉN Y MÓDULOS DE JEFES DE GRUPO",
+          "REALIZAR REVISIÓN OPERATIVA A JEFES DE GRUPO Y PROMOTORES",
+          "ELABORACIÓN DE CHECK LIST PARA MANTENIMIENTO PARA EL MEJORAMIENTO DE LA E.S.",
+          "SUPERVISIÓN EN ÁREA DE DESPACHO A PROMOTORES DE VENTA (PROTOCOLO DE ATENCIÓN Y SERVICIO AL CLIENTE)"
+        ]
+      },
+      {
+        nombre: "CAPTURA DE DATOS",
+        items: [
+          "RECEPCIÓN DE AUTO-TANQUES",
+          "LIQUIDACIÓN DE VENTAS",
+          "CAPTURA DE FACTURAS DE ACEITES, AROMAS, ETC.",
+          "CAPTURA DE VENTA DE ACEITES Y AROMAS POR PROMOTOR ACTUALIZADA",
+          "FACTURAR A LOS CLIENTES EN ESTACIÓN Y POR WHATSAPP"
+        ]
+      },
+      {
+        nombre: "LIMPIEZA GENERAL DE LA ESTACIÓN",
+        items: [
+          "PISO DE VENTA",
+          "OFICINAS",
+          "BAÑOS PARA CLIENTES Y EMPLEADOS"
+        ]
+      },
+      {
+        nombre: "PRESENTACIÓN",
+        items: [
+          "CAMISOLA",
+          "BOTAS"
+        ]
+      }
+    ];
+
+    const DIAS = ["lunes","martes","miercoles","jueves","viernes","sabado","domingo"];
+    const API_BASE = window.API_BASE || "";
+
+    function inputName(idxDia, idxGlobal) {
+      return `r-${idxGlobal}-${DIAS[idxDia]}`;
+    }
+
+    function filaHTML(i, texto, idxGlobal) {
+      const radios = DIAS.map((d, idxDia) => {
+        const name = inputName(idxDia, idxGlobal);
+        return `
+          <td class="td text-center">
+            <div class="flex items-center justify-center pill-row gap-3 sm:gap-4">
+              <label class="inline-flex items-center cursor-pointer">
+                <input type="radio" class="si" name="${name}" value="SI" aria-label="SI">
+                <span>SI</span>
+              </label>
+              <label class="inline-flex items-center cursor-pointer">
+                <input type="radio" class="no" name="${name}" value="NO" aria-label="NO">
+                <span>NO</span>
+              </label>
+            </div>
+          </td>
+        `;
+      }).join('');
+
+      return `
+        <tr data-global-index="${idxGlobal}">
+          <td class="td text-center font-bold text-gray-600 sticky-col index">${i}</td>
+          <td class="td text-left font-medium text-gray-800 sticky-col concepto">${texto}</td>
+          ${radios}
+        </tr>
+      `;
+    }
+
+    function renderTabla() {
+      const tbody = document.getElementById('tbody');
+      let html = '';
+      let contador = 1;
+      let idxGlobal = 0;
+
+      for (const cat of CATS) {
+        html += `
+          <tr class="group-header">
+            <td colspan="10">${cat.nombre}</td>
+          </tr>
+        `;
+        for (const item of cat.items) {
+          html += filaHTML(contador++, item, idxGlobal++);
+        }
+      }
+      tbody.innerHTML = html;
+    }
+
+    // 
+    function renderObservaciones() {
+      const wrap = document.getElementById('obsWrap');
+      wrap.innerHTML = CATS.map(cat => `
+        <div class="bg-gray-50 border border-gray-200 rounded-2xl p-4">
+          <label class="text-xs font-black uppercase text-gray-600 block mb-2">${cat.nombre}</label>
+          <textarea
+            id="obs-${cssSafe(cat.nombre)}"
+            class="textarea"
+            rows="3"
+            placeholder="Escribe observaciones para ${cat.nombre}..."
+          ></textarea>
+          <p class="text-xs text-gray-500 mt-2">Se guarda como apartado: <b>${cat.nombre}</b></p>
+        </div>
+      `).join('');
+    }
+
+    // Convierte texto a algo seguro para IDs HTML
+    function cssSafe(s) {
+      return String(s)
+        .trim()
+        .toLowerCase()
+        .replaceAll('á','a').replaceAll('é','e').replaceAll('í','i').replaceAll('ó','o').replaceAll('ú','u').replaceAll('ü','u')
+        .replaceAll('ñ','n')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '');
+    }
+
+    // --- Estaciones / Guardado ---
+    async function cargarEstaciones() {
+      const sel = document.getElementById('estacion');
+      sel.innerHTML = '<option value="">Cargando…</option>';
+      try {
+        const rs = await fetch(`${API_BASE}/api/estaciones`);
+        const data = await rs.json();
+        sel.innerHTML = '<option value="">Seleccione…</option>' +
+          data.map(e => `<option value="${e.id ?? e.EstacionId}">${e.nombre ?? e.Nombre}</option>`).join('');
+      } catch {
+        sel.innerHTML = '<option value="">(Error)</option>';
+      }
+    }
+
+    function val(id){ return document.getElementById(id).value.trim(); }
+
+    function recolectarFilas() {
+      const filas = [];
+      let idxGlobal = 0;
+      for (const cat of CATS) {
+        for (const item of cat.items) {
+          const dias = {};
+          DIAS.forEach((d, idxDia) => {
+            const name = inputName(idxDia, idxGlobal);
+            const el = document.querySelector(`input[name="${name}"]:checked`);
+            dias[d] = el ? el.value : "";
+          });
+          filas.push({ categoria: cat.nombre, item, dias });
+          idxGlobal++;
+        }
+      }
+      return filas;
+    }
+
+    
+    function recolectarObservaciones() {
+      const obs = {};
+      for (const cat of CATS) {
+        const id = `obs-${cssSafe(cat.nombre)}`;
+        const el = document.getElementById(id);
+        obs[cat.nombre] = el ? el.value.trim() : "";
+      }
+      return obs;
+    }
+
+    async function guardar() {
+      const msg = document.getElementById('msg');
+      msg.textContent = '';
+
+      const payload = {
+        nombreAplica: val('nombreAplica'),
+        colaborador: val('colaborador'),
+        fecha: val('fecha'),
+        estacionId: Number(val('estacion')),
+        filas: recolectarFilas(),
+        observaciones: recolectarObservaciones() 
+      };
+
+      if (!payload.nombreAplica || !payload.colaborador || !payload.fecha || !payload.estacionId) {
+        msg.textContent = 'Completa Nombre, Colaborador, Fecha y Estación.';
+        msg.className = 'text-sm font-semibold text-red-500';
+        return;
+      }
+
+      msg.textContent = 'Guardando...';
+      msg.className = 'text-sm font-medium text-blue-600';
+
+      try {
+        const rs = await fetch(`${API_BASE}/api/detalle-semanal`, {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify(payload)
+        });
+
+        const data = await rs.json();
+        if (!rs.ok) throw new Error(data.error || 'Error');
+
+        msg.textContent = `✅ Guardado correctamente (Semana que inicia: ${data.semanaQueInicia}).`;
+        msg.className = 'text-sm font-semibold text-green-600';
+      } catch (e) {
+        msg.textContent = '❌ Error al guardar. Inténtalo de nuevo.';
+        msg.className = 'text-sm font-semibold text-red-600';
+      }
+    }
+
+
+
+    function textoEstacionSeleccionada() {
+      const sel = document.getElementById('estacion');
+      return sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].text : '';
+    }
+
+    function marcaPdf(valor) {
+      if (valor === 'SI') return '<span class="pdf-si">SI</span>';
+      if (valor === 'NO') return '<span class="pdf-no">NO</span>';
+      return '<span class="pdf-empty">-</span>';
+    }
+
+    function crearContenidoPdf() {
+      const filas = recolectarFilas();
+      const obs = recolectarObservaciones();
+      let idx = 0;
+
+      const filasHtml = CATS.map(cat => {
+        const encabezado = `<tr class="pdf-cat"><td colspan="9">${cat.nombre}</td></tr>`;
+        const items = cat.items.map(item => {
+          const fila = filas[idx];
+          idx++;
+          return `
+            <tr>
+              <td class="num">${idx}</td>
+              <td class="concepto">${item}</td>
+              ${DIAS.map(d => `<td class="dia">${marcaPdf(fila.dias[d])}</td>`).join('')}
+            </tr>
+          `;
+        }).join('');
+        return encabezado + items;
+      }).join('');
+
+      const obsHtml = CATS.map(cat => `
+        <div class="pdf-obs-box">
+          <b>${cat.nombre}</b>
+          ${obs[cat.nombre] || '&nbsp;'}
+        </div>
+      `).join('');
+
+      return `
+        <div class="pdf-page">
+          <div class="pdf-content" id="pdfContent">
+            <div class="pdf-head">
+              <div>
+                <h1 class="pdf-title">Guía Semanal — ARY</h1>
+                <p class="pdf-subtitle">Resumen semanal de evaluación</p>
+              </div>
+              <div class="pdf-subtitle">Generado: ${new Date().toLocaleString('es-MX')}</div>
+            </div>
+
+            <div class="pdf-meta">
+              <div><b>Aplicó</b>${val('nombreAplica') || '-'}</div>
+              <div><b>Colaborador</b>${val('colaborador') || '-'}</div>
+              <div><b>Fecha</b>${val('fecha') || '-'}</div>
+              <div><b>Estación</b>${textoEstacionSeleccionada() || '-'}</div>
+            </div>
+
+            <table class="pdf-table">
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th class="concepto">Concepto</th>
+                  <th class="dia">Lun</th>
+                  <th class="dia">Mar</th>
+                  <th class="dia">Mié</th>
+                  <th class="dia">Jue</th>
+                  <th class="dia">Vie</th>
+                  <th class="dia">Sáb</th>
+                  <th class="dia">Dom</th>
+                </tr>
+              </thead>
+              <tbody>${filasHtml}</tbody>
+            </table>
+
+            <div class="pdf-obs-title">Observaciones por Apartado</div>
+            <div class="pdf-obs-grid">${obsHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function ajustarPdfAUnaHoja() {
+      const page = document.querySelector('#pdfArea .pdf-page');
+      const content = document.querySelector('#pdfArea .pdf-content');
+      if (!page || !content) return;
+
+      // Reinicia mediciones
+      content.style.transform = 'scale(1)';
+      content.style.width = '100%';
+
+      await new Promise(resolve => requestAnimationFrame(resolve));
+
+      const style = getComputedStyle(page);
+      const availableWidth = page.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const availableHeight = page.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+
+      const contentHeight = content.scrollHeight;
+      let scale = Math.min(1, availableHeight / contentHeight);
+
+      // Al escalar, ensanchamos el contenido para aprovechar toda la hoja visualmente.
+      content.style.width = `${100 / scale}%`;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+
+      scale = Math.min(1, availableWidth / content.scrollWidth, availableHeight / content.scrollHeight);
+      content.style.transform = `scale(${scale})`;
+    }
+
+    async function descargarPdf() {
+      const msg = document.getElementById('msg');
+      const area = document.getElementById('pdfArea');
+      area.innerHTML = crearContenidoPdf();
+      area.classList.add('pdf-generating');
+      await new Promise(resolve => setTimeout(resolve, 100));
+      await ajustarPdfAUnaHoja();
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      const nombre = (val('colaborador') || 'guia-semanal')
+        .toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '');
+
+      const archivo = `guia-semanal-${nombre || 'ary'}.pdf`;
+      msg.textContent = 'Generando PDF...';
+      msg.className = 'text-sm font-medium text-emerald-700';
+
+      try {
+        if (!window.html2pdf) throw new Error('No se cargó html2pdf');
+
+        await html2pdf()
+          .set({
+            margin: 0,
+            filename: archivo,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: {
+              scale: 3,
+              useCORS: true,
+              backgroundColor: '#ffffff',
+              scrollX: 0,
+              scrollY: 0
+            },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+            pagebreak: { mode: ['avoid-all'] }
+          })
+          .from(area.firstElementChild)
+          .save();
+
+        area.classList.remove('pdf-generating');
+        area.innerHTML = '';
+        msg.textContent = '✅ PDF descargado.';
+        msg.className = 'text-sm font-semibold text-green-600';
+      } catch (e) {
+        area.classList.remove('pdf-generating');
+        console.error(e);
+        msg.textContent = 'No se pudo descargar automático. Usa Ctrl+P y guarda como PDF.';
+        msg.className = 'text-sm font-semibold text-red-600';
+        window.print();
+      }
+    }
+
+    document.getElementById('btnGuardar').addEventListener('click', guardar);
+    document.getElementById('btnDescargarPdf').addEventListener('click', descargarPdf);
+
+    renderTabla();
+    renderObservaciones();  
+    cargarEstaciones();
+
+    
+    document.addEventListener('keydown', (e) => {
+      if (e.altKey && (e.key === 'b' || e.key === 'B')) {
+        window.location.href = 'abitacora.html';
+      }
+    });
+  </script>
+</body>
+</html>

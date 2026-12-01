@@ -1,0 +1,1189 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Bitácora de Auditoría — ARY</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    /* Safe-area (Android / notch) */
+    .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+    .pt-safe { padding-top: env(safe-area-inset-top); }
+
+
+    /* ===== PDF de una sola hoja: A4 horizontal, ajustado al tamaño real ===== */
+    #pdf-area {
+      position: fixed;
+      left: -12000px;
+      top: 0;
+      width: 1123px;
+      height: 794px;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: Arial, Helvetica, sans-serif;
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    .pdf-page {
+      width: 1123px;
+      height: 794px;
+      box-sizing: border-box;
+      padding: 16px;
+      overflow: hidden;
+      background: #ffffff;
+      position: relative;
+    }
+
+    .pdf-content {
+      transform-origin: top left;
+      box-sizing: border-box;
+      will-change: transform;
+    }
+
+    .pdf-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 15px;
+      background: linear-gradient(135deg, #0f172a, #1d4ed8);
+      color: #ffffff;
+      margin-bottom: 7px;
+    }
+
+    .pdf-title {
+      font-size: 23px;
+      line-height: 1.05;
+      font-weight: 800;
+      margin: 0 0 3px;
+    }
+
+    .pdf-subtitle {
+      font-size: 9px;
+      opacity: .9;
+      margin: 0;
+    }
+
+    .pdf-score {
+      min-width: 130px;
+      text-align: right;
+    }
+
+    .pdf-score strong {
+      display: block;
+      font-size: 27px;
+      line-height: .95;
+    }
+
+    .pdf-score span {
+      font-size: 7.8px;
+      opacity: .92;
+    }
+
+    .pdf-meta {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 5px;
+      margin-bottom: 7px;
+    }
+
+    .pdf-meta-box {
+      border: 1px solid #dbe4f0;
+      border-radius: 9px;
+      padding: 5px 7px;
+      background: #f8fafc;
+      min-height: 30px;
+      box-sizing: border-box;
+    }
+
+    .pdf-label {
+      display: block;
+      color: #64748b;
+      font-size: 6.3px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      margin-bottom: 1px;
+    }
+
+    .pdf-value {
+      display: block;
+      font-size: 8.5px;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.08;
+      word-break: break-word;
+    }
+
+    .pdf-summary {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5px;
+      margin-bottom: 7px;
+    }
+
+    .pdf-stat {
+      border-radius: 10px;
+      padding: 6px 8px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      box-sizing: border-box;
+    }
+
+    .pdf-stat b {
+      font-size: 13px;
+      color: #0f172a;
+    }
+
+    .pdf-stat span {
+      font-size: 7px;
+      color: #64748b;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .pdf-sections {
+      display: grid;
+      /* 3 columnas llenan mejor la altura de la hoja: 8 secciones = 3 filas aprox. */
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+      align-items: start;
+    }
+
+    .pdf-section {
+      border: 1px solid #dbe4f0;
+      border-radius: 11px;
+      background: #ffffff;
+      overflow: hidden;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+
+    .pdf-section-head {
+      display: grid;
+      grid-template-columns: 16px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 6px;
+      background: #eff6ff;
+      border-bottom: 1px solid #dbeafe;
+    }
+
+    .pdf-num {
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 8px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+    }
+
+    .pdf-section-title {
+      font-size: 8.2px;
+      font-weight: 900;
+      line-height: 1.02;
+      color: #0f172a;
+      min-width: 0;
+    }
+
+    .pdf-section-count {
+      font-size: 6.2px;
+      font-weight: 900;
+      color: #1d4ed8;
+      white-space: nowrap;
+    }
+
+    .pdf-items {
+      padding: 5px 6px 6px;
+      display: grid;
+      gap: 2.6px;
+    }
+
+    .pdf-item {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 22px;
+      align-items: center;
+      gap: 4px;
+      border-bottom: 1px dashed #e2e8f0;
+      padding-bottom: 2px;
+    }
+
+    .pdf-item:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .pdf-item-name {
+      font-size: 7px;
+      color: #334155;
+      font-weight: 700;
+      line-height: 1.04;
+      overflow-wrap: anywhere;
+    }
+
+    .pdf-pill {
+      text-align: center;
+      border-radius: 999px;
+      padding: 1.7px 3px;
+      font-size: 6.5px;
+      font-weight: 900;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .pdf-si { background: #dcfce7; color: #166534; }
+    .pdf-no { background: #fee2e2; color: #991b1b; }
+    .pdf-pendiente { background: #f1f5f9; color: #64748b; }
+
+    .pdf-obs {
+      margin-top: 3px;
+      padding: 4px 5px;
+      border-radius: 7px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      font-size: 5.8px;
+      line-height: 1.07;
+      color: #334155;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .pdf-footer {
+      margin-top: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      color: #64748b;
+      font-size: 6px;
+      border-top: 1px solid #e2e8f0;
+      padding-top: 4px;
+    }
+
+    /* Modo compacto automático: se activa solo si el contenido es demasiado alto */
+    .pdf-page.pdf-compact { padding: 12px; }
+    .pdf-page.pdf-compact .pdf-header { padding: 9px 12px; margin-bottom: 5px; border-radius: 12px; }
+    .pdf-page.pdf-compact .pdf-title { font-size: 18px; }
+    .pdf-page.pdf-compact .pdf-score strong { font-size: 23px; }
+    .pdf-page.pdf-compact .pdf-meta,
+    .pdf-page.pdf-compact .pdf-summary,
+    .pdf-page.pdf-compact .pdf-sections { gap: 4px; margin-bottom: 5px; }
+    .pdf-page.pdf-compact .pdf-meta-box { padding: 4px 6px; min-height: 26px; }
+    .pdf-page.pdf-compact .pdf-stat { padding: 4px 6px; }
+    .pdf-page.pdf-compact .pdf-section-head { padding: 4px 5px; }
+    .pdf-page.pdf-compact .pdf-items { padding: 4px 5px 5px; gap: 2px; }
+    .pdf-page.pdf-compact .pdf-item-name { font-size: 5.85px; line-height: 1.02; }
+    .pdf-page.pdf-compact .pdf-obs { font-size: 5.35px; line-height: 1.03; padding: 3px 4px; }
+    .pdf-page.pdf-compact .pdf-footer { margin-top: 4px; padding-top: 3px; }
+
+    /* Modo ultra compacto para observaciones muy largas */
+    .pdf-page.pdf-ultra { padding: 9px; }
+    .pdf-page.pdf-ultra .pdf-header { padding: 7px 10px; margin-bottom: 4px; }
+    .pdf-page.pdf-ultra .pdf-title { font-size: 16px; }
+    .pdf-page.pdf-ultra .pdf-subtitle,
+    .pdf-page.pdf-ultra .pdf-score span { font-size: 6.8px; }
+    .pdf-page.pdf-ultra .pdf-score strong { font-size: 20px; }
+    .pdf-page.pdf-ultra .pdf-label { font-size: 5.4px; }
+    .pdf-page.pdf-ultra .pdf-value { font-size: 7.4px; }
+    .pdf-page.pdf-ultra .pdf-stat b { font-size: 11px; }
+    .pdf-page.pdf-ultra .pdf-stat span { font-size: 5.8px; }
+    .pdf-page.pdf-ultra .pdf-section-title { font-size: 6.7px; }
+    .pdf-page.pdf-ultra .pdf-item-name { font-size: 5.35px; line-height: 1; }
+    .pdf-page.pdf-ultra .pdf-pill { font-size: 5.2px; padding: 1.2px 2px; }
+    .pdf-page.pdf-ultra .pdf-obs { font-size: 4.95px; line-height: 1; padding: 2px 3px; }
+
+  </style>
+</head>
+
+<body class="bg-gradient-to-b from-slate-50 to-slate-100 min-h-screen text-slate-900">
+  <!-- Header -->
+  <header class="bg-white/90 backdrop-blur border-b sticky top-0 z-20 pt-safe">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center gap-3">
+      <div class="min-w-0">
+        <h1 class="text-lg sm:text-2xl font-bold leading-tight truncate">Bitácora de Auditoría</h1>
+        <p class="text-xs text-slate-500 -mt-0.5 hidden sm:block">Captura rápida · móvil / escritorio</p>
+      </div>
+
+      <div class="ml-auto flex items-center gap-2">
+        <a href="/bitacora.html"
+           class="hidden sm:inline-flex px-3 py-2 rounded-xl text-sm bg-slate-100 hover:bg-slate-200 active:scale-[.99] transition">
+          Bitácora
+        </a>
+
+        <span id="status"
+              class="inline-flex items-center gap-2 px-3 py-2 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+          Conectando API…
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="max-w-5xl mx-auto px-4 pt-5 pb-28">
+    <!-- Encabezado -->
+    <section class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-5 sm:p-6 mb-6">
+      <div class="flex items-start gap-3 mb-4">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700">
+          Encabezado
+        </span>
+        <div class="ml-auto text-[11px] text-slate-500">
+          dbo.auditorias
+        </div>
+      </div>
+
+      <form id="form-encabezado" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Estación</label>
+          <select id="estacion"
+                  class="w-full border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  required>
+            <option value="" disabled selected>Seleccione estación…</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">Fecha</label>
+          <input id="fecha" type="date"
+                 class="w-full border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm
+                        focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                 required />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">Colaborador</label>
+          <input id="colaborador" list="colabs"
+                 placeholder="Escriba o seleccione…"
+                 autocomplete="name" autocapitalize="words"
+                 class="w-full border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm
+                        focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                 required />
+          <datalist id="colabs"></datalist>
+          <p class="text-xs text-slate-500 mt-1">Si no existe, se creará automáticamente.</p>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">Supervisor que realiza la auditoría</label>
+          <input id="supervisor_auditoria"
+                 placeholder="Nombre del supervisor"
+                 autocomplete="name" autocapitalize="words"
+                 class="w-full border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm
+                        focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                 required />
+        </div>
+
+        <div class="sm:col-span-2">
+          <label class="block text-sm font-medium mb-1">Turno</label>
+          <select id="turno"
+                  class="w-full border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+            <option value="Matutino">Matutino</option>
+            <option value="Vespertino">Vespertino</option>
+            <option value="Nocturno">Nocturno</option>
+          </select>
+        </div>
+      </form>
+    </section>
+
+    <!-- Secciones -->
+    <div class="grid gap-6">
+      <!-- Plantilla de sección (misma estructura para todas) -->
+      <section class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-5 sm:p-6"
+               data-section="protocolo_servicio_cliente">
+        <div class="flex items-center gap-3 mb-4">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">1</span>
+          <h3 class="text-base sm:text-lg font-semibold">Protocolo de servicio al cliente</h3>
+          <span class="ml-auto text-[11px] text-slate-500" id="tbl-protocolo_servicio_cliente"></span>
+        </div>
+
+        <div class="space-y-3" id="sec-protocolo_servicio_cliente"></div>
+
+        <label class="block mt-4 text-sm font-medium">Observaciones</label>
+        <textarea id="obs-protocolo_servicio_cliente"
+                  class="w-full mt-2 border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm min-h-[96px]
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Observaciones…"></textarea>
+      </section>
+
+      <section class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-5 sm:p-6" data-section="presentacion_personal">
+        <div class="flex items-center gap-3 mb-4">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">2</span>
+          <h3 class="text-base sm:text-lg font-semibold">Presentación personal</h3>
+          <span class="ml-auto text-[11px] text-slate-500" id="tbl-presentacion_personal"></span>
+        </div>
+        <div class="space-y-3" id="sec-presentacion_personal"></div>
+        <label class="block mt-4 text-sm font-medium">Observaciones</label>
+        <textarea id="obs-presentacion_personal"
+                  class="w-full mt-2 border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm min-h-[96px]
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Observaciones…"></textarea>
+      </section>
+
+      <section class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-5 sm:p-6" data-section="politicas_garrafones">
+        <div class="flex items-center gap-3 mb-4">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">3</span>
+          <h3 class="text-base sm:text-lg font-semibold">Políticas de garrafones / crédito flotillas</h3>
+          <span class="ml-auto text-[11px] text-slate-500" id="tbl-politicas_garrafones"></span>
+        </div>
+        <div class="space-y-3" id="sec-politicas_garrafones"></div>
+        <label class="block mt-4 text-sm font-medium">Observaciones</label>
+        <textarea id="obs-politicas_garrafones"
+                  class="w-full mt-2 border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm min-h-[96px]
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Observaciones…"></textarea>
+      </section>
+
+      <section class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-5 sm:p-6" data-section="limpieza_area_modulo">
+        <div class="flex items-center gap-3 mb-4">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">4</span>
+          <h3 class="text-base sm:text-lg font-semibold">Limpieza de área y módulo</h3>
+          <span class="ml-auto text-[11px] text-slate-500" id="tbl-limpieza_area_modulo"></span>
+        </div>
+        <div class="space-y-3" id="sec-limpieza_area_modulo"></div>
+        <label class="block mt-4 text-sm font-medium">Observaciones</label>
+        <textarea id="obs-limpieza_area_modulo"
+                  class="w-full mt-2 border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm min-h-[96px]
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Observaciones…"></textarea>
+      </section>
+
+      <section class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-5 sm:p-6" data-section="formas_pago">
+        <div class="flex items-center gap-3 mb-4">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">5</span>
+          <h3 class="text-base sm:text-lg font-semibold">Formas de pago informadas</h3>
+          <span class="ml-auto text-[11px] text-slate-500" id="tbl-formas_pago"></span>
+        </div>
+        <div class="space-y-3" id="sec-formas_pago"></div>
+        <label class="block mt-4 text-sm font-medium">Observaciones</label>
+        <textarea id="obs-formas_pago"
+                  class="w-full mt-2 border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm min-h-[96px]
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Observaciones…"></textarea>
+      </section>
+
+      <section class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-5 sm:p-6" data-section="herramienta_trabajo">
+        <div class="flex items-center gap-3 mb-4">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">6</span>
+          <h3 class="text-base sm:text-lg font-semibold">Herramienta de trabajo</h3>
+          <span class="ml-auto text-[11px] text-slate-500" id="tbl-herramienta_trabajo"></span>
+        </div>
+        <div class="space-y-3" id="sec-herramienta_trabajo"></div>
+        <label class="block mt-4 text-sm font-medium">Observaciones</label>
+        <textarea id="obs-herramienta_trabajo"
+                  class="w-full mt-2 border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm min-h-[96px]
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Observaciones…"></textarea>
+      </section>
+
+      <section class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-5 sm:p-6" data-section="protocolo_credito">
+        <div class="flex items-center gap-3 mb-4">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">7</span>
+          <h3 class="text-base sm:text-lg font-semibold">Protocolo cliente crédito</h3>
+          <span class="ml-auto text-[11px] text-slate-500" id="tbl-protocolo_credito"></span>
+        </div>
+        <div class="space-y-3" id="sec-protocolo_credito"></div>
+        <label class="block mt-4 text-sm font-medium">Observaciones</label>
+        <textarea id="obs-protocolo_credito"
+                  class="w-full mt-2 border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm min-h-[96px]
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Observaciones…"></textarea>
+      </section>
+
+      <section class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-5 sm:p-6" data-section="valores_relevantes">
+        <div class="flex items-center gap-3 mb-4">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700">8</span>
+          <h3 class="text-base sm:text-lg font-semibold">Valores relevantes</h3>
+          <span class="ml-auto text-[11px] text-slate-500" id="tbl-valores_relevantes"></span>
+        </div>
+        <div class="space-y-3" id="sec-valores_relevantes"></div>
+        <label class="block mt-4 text-sm font-medium">Observaciones</label>
+        <textarea id="obs-valores_relevantes"
+                  class="w-full mt-2 border border-slate-200 rounded-xl px-3 py-3 bg-white shadow-sm min-h-[96px]
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="Observaciones…"></textarea>
+      </section>
+    </div>
+  </main>
+
+  <!-- Bottom action bar (mejor para Android) -->
+  <div class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur border-t pb-safe">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center gap-2">
+      <button id="btn-guardar"
+              class="flex-1 px-4 py-3 rounded-2xl shadow-sm bg-blue-600 text-white font-semibold
+                     hover:bg-blue-700 active:scale-[.99] transition">
+        Guardar auditoría
+      </button>
+
+      <button id="btn-limpiar"
+              class="px-4 py-3 rounded-2xl shadow-sm bg-slate-100 hover:bg-slate-200 active:scale-[.99] transition">
+        Limpiar
+      </button>
+
+      <button id="btn-pdf"
+              class="px-4 py-3 rounded-2xl shadow-sm bg-emerald-600 text-white font-semibold
+                     hover:bg-emerald-700 active:scale-[.99] transition">
+        PDF
+      </button>
+
+      <button id="btn-bitacora"
+              class="hidden sm:inline-flex px-4 py-3 rounded-2xl shadow-sm bg-indigo-600 text-white
+                     hover:bg-indigo-700 active:scale-[.99] transition">
+        Ir a Bitácora
+      </button>
+    </div>
+
+    <!-- Toast -->
+    <div class="max-w-5xl mx-auto px-4 pb-3">
+      <div id="toast" class="hidden inline-flex items-center gap-2 px-3 py-2 rounded-full text-xs font-semibold"></div>
+    </div>
+  </div>
+
+  <div id="pdf-area" aria-hidden="true"></div>
+
+  <footer class="text-center text-xs text-slate-500 py-6">
+    ARY · Bitácora de Auditoría
+  </footer>
+
+  <script>
+    // ===== CONFIG =====
+    const API = location.origin.includes('localhost') ? 'http://localhost:3000/api' : '/api';
+
+    // Mapa: sección → tabla real en BD
+    const TABLE_NAME = {
+      protocolo_servicio_cliente: 'dbo.protocolo_servicio_cliente',
+      presentacion_personal: 'dbo.presentacion_personal',
+      politicas_garrafones: 'dbo.politicas_garrafones',
+      limpieza_area_modulo: 'dbo.limpieza_area_modulo',
+      formas_pago: 'dbo.formas_pago',
+      herramienta_trabajo: 'dbo.herramienta_trabajo',
+      protocolo_credito: 'dbo.protocolo_credito',
+      valores_relevantes: 'dbo.valores_relevantes'
+    };
+
+    // Ítems por sección (nombre_columna *_si, etiqueta)
+    const items = {
+      protocolo_servicio_cliente: [
+        ['saludo', 'Saludo'],
+        ['pregunto_producto', 'Preguntó qué producto'],
+        ['cuanto_quiere', 'Preguntó cuánto quiere'],
+        ['forma_pago', 'Indicó forma de pago'],
+        ['indico_bomba_ceros', 'Indicó bomba en ceros'],
+        ['ofrecio_aditivo', 'Ofreció aditivo'],
+        ['ofrecieron_servicios', 'Ofrecieron servicios'],
+        ['se_despidio', 'Se despidió']
+      ],
+      presentacion_personal: [
+        ['pantalon', 'Pantalón'],
+        ['camisola', 'Camisola'],
+        ['botas', 'Botas'],
+        ['gorra', 'Gorra'],
+        ['gafette', 'Gafete'],
+        ['cabello', 'Cabello (presentación)']
+      ],
+      politicas_garrafones: [
+        ['clientes_credito_flotillas_no_garrafones', 'Clientes de crédito flotillas NO cargan en garrafones'],
+        ['carga_garrafones_solo_debito_especificado', 'Garrafones solo con débito especificado']
+      ],
+      limpieza_area_modulo: [
+        ['plataforma', 'Plataforma'],
+        ['dispensarios', 'Dispensarios'],
+        ['mangueras', 'Mangueras'],
+        ['pistolas', 'Pistolas'],
+        ['huesos', 'Hueso'],
+        ['tubos_blancos', 'Tubos blancos']
+      ],
+      formas_pago: [
+        ['tarjeta_bancaria', 'Tarjeta bancaria'],
+        ['codigo_barras', 'Código de barras'],
+        ['tarjeta_ary', 'Tarjeta ARY'],
+        ['vales_gasopass', 'Vales Gasopass'],
+        ['vales_aciir', 'Vales Aciir'],
+        ['vales_efectivale', 'Tarjeta Efectivale'],
+        ['debito_o_credito', 'Débito o crédito'],
+        ['transferencia', 'Transferencia']
+      ],
+      herramienta_trabajo: [
+        ['calculadora', 'Calculadora'],
+        ['cuaderno', 'Cuaderno'],
+        ['franela', 'Franela'],
+        ['limpiador_vidrios', 'Limpiador de vidrios'],
+        ['calibrador', 'Calibrador'],
+        ['pluma', 'Pluma'],
+        ['banderas', 'Banderas']
+      ],
+      protocolo_credito: [
+        ['falla_codigo', 'Cuando falla el código'],
+        ['no_trae_firma_debito', 'Cuando no trae firma de débito'],
+        ['no_lleva_vale_credito', 'Cuando no lleva consigo el vale crédito'],
+        ['paga_con_vpp_ary', 'Cuando paga con VPP ARY']
+      ],
+      valores_relevantes: [
+        ['amabilidad', 'Amabilidad'],
+        ['tolerancia', 'Tolerancia'],
+        ['responsabilidad', 'Responsabilidad'],
+        ['orden_trabajo', 'Orden en su trabajo'],
+        ['limpieza', 'Limpieza']
+      ]
+    };
+
+    // ===== Helpers =====
+    const q = sel => document.querySelector(sel);
+    const qa = sel => Array.from(document.querySelectorAll(sel));
+
+    function toast(msg, ok = true) {
+      const t = q('#toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.className = 'inline-flex items-center gap-2 px-3 py-2 rounded-full text-xs font-semibold ' +
+        (ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700');
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 4000);
+    }
+
+    async function checkAPI() {
+      try {
+        const r = await fetch(API + '/health');
+        const j = await r.json();
+        q('#status').textContent = j.ok ? 'API conectada' : 'Sin conexión API';
+        q('#status').className = 'inline-flex items-center gap-2 px-3 py-2 rounded-full text-xs font-semibold ' +
+          (j.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700');
+      } catch (e) {
+        q('#status').textContent = 'Sin conexión API';
+        q('#status').className = 'inline-flex items-center gap-2 px-3 py-2 rounded-full text-xs font-semibold bg-rose-50 text-rose-700';
+      }
+    }
+
+    function answeredCount(sectionKey) {
+      const sectionItems = items[sectionKey] || [];
+      let answered = 0;
+      sectionItems.forEach(([name]) => {
+        const yes = document.getElementById(`${sectionKey}_${name}_si`);
+        const no  = document.getElementById(`${sectionKey}_${name}_no`);
+        if ((yes && yes.checked) || (no && no.checked)) answered++;
+      });
+      return { answered, total: sectionItems.length };
+    }
+
+    function updateSectionMeta(sectionKey) {
+      const span = document.getElementById('tbl-' + sectionKey);
+      if (!span) return;
+      const { answered, total } = answeredCount(sectionKey);
+      // Solo mostramos el avance. No mostramos nombres técnicos de la BD como dbo.valores_relevantes.limpieza_si.
+      span.textContent = total ? `${answered}/${total}` : '';
+    }
+
+    // ===== Render dinámico (lista móvil con selector Sí/No) =====
+    function renderSection(sectionKey) {
+      try {
+        const container = document.getElementById('sec-' + sectionKey);
+        if (!container) return;
+
+        const sectionItems = items[sectionKey] || [];
+        container.innerHTML = '';
+
+        if (sectionItems.length === 0) {
+          container.innerHTML = `
+            <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 text-sm">
+              Sin campos configurados
+            </div>`;
+          updateSectionMeta(sectionKey);
+          return;
+        }
+
+        sectionItems.forEach(([name, label]) => {
+          const yesId = `${sectionKey}_${name}_si`;
+          const noId  = `${sectionKey}_${name}_no`;
+          const group = `${sectionKey}_${name}_grp`;
+
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-3 p-4 rounded-2xl border border-slate-200 bg-white shadow-sm';
+
+          row.innerHTML = `
+            <div class="min-w-0">
+              <div class="font-medium leading-snug">${label}</div>
+            </div>
+
+            <div class="shrink-0">
+              <div class="inline-flex rounded-2xl bg-slate-100 p-1 border border-slate-200">
+                <label class="relative">
+                  <input id="${yesId}" type="radio" name="${group}" value="si" class="peer sr-only">
+                  <span class="inline-flex items-center justify-center min-w-[52px] px-3 py-2 rounded-xl text-sm font-semibold
+                               text-slate-600 peer-checked:bg-emerald-600 peer-checked:text-white transition">
+                    Sí
+                  </span>
+                </label>
+                <label class="relative">
+                  <input id="${noId}" type="radio" name="${group}" value="no" class="peer sr-only">
+                  <span class="inline-flex items-center justify-center min-w-[52px] px-3 py-2 rounded-xl text-sm font-semibold
+                               text-slate-600 peer-checked:bg-rose-600 peer-checked:text-white transition">
+                    No
+                  </span>
+                </label>
+              </div>
+            </div>
+          `;
+
+          container.appendChild(row);
+
+          // Actualiza contador cuando cambie
+          const yes = row.querySelector('#' + CSS.escape(yesId));
+          const no  = row.querySelector('#' + CSS.escape(noId));
+          [yes, no].forEach(el => el && el.addEventListener('change', () => updateSectionMeta(sectionKey)));
+        });
+
+        updateSectionMeta(sectionKey);
+      } catch (err) {
+        console.error('renderSection(' + sectionKey + ')', err);
+        toast('Error al dibujar sección ' + sectionKey + ': ' + (err.message || err), false);
+      }
+    }
+
+    function getSectionValues(sectionKey) {
+      const obj = {};
+      const sectionItems = items[sectionKey] || [];
+
+      sectionItems.forEach(([name]) => {
+        const yes = document.getElementById(`${sectionKey}_${name}_si`);
+        const no  = document.getElementById(`${sectionKey}_${name}_no`);
+
+        // Sin seleccionar = no se envía (igual que antes cuando estaba vacío)
+        if ((!yes || !yes.checked) && (!no || !no.checked)) return;
+
+        obj[name + '_si'] = !!(yes && yes.checked);
+      });
+
+      const obsEl = document.getElementById('obs-' + sectionKey);
+      const obs = obsEl ? obsEl.value.trim() : '';
+      if (obs) obj.observaciones = obs;
+
+      return obj;
+    }
+
+    // ===== Carga de catálogos =====
+    async function loadEstaciones() {
+      const sel = q('#estacion');
+      try {
+        sel.innerHTML = '<option value="" disabled selected>Cargando…</option>';
+        const r = await fetch(API + '/estaciones');
+        const data = await r.json();
+        sel.innerHTML = '<option value="" disabled selected>Seleccione estación…</option>' +
+          data.map(x => `<option value="${x.estacion_id}">${x.nombre}</option>`).join('');
+      } catch (e) {
+        console.error('loadEstaciones()', e);
+        sel.innerHTML = '<option value="" disabled selected>Sin conexión — intente más tarde</option>';
+      }
+    }
+
+    async function loadColaboradores() {
+      const dl = q('#colabs');
+      try {
+        const r = await fetch(API + '/colaboradores');
+        const data = await r.json();
+        dl.innerHTML = data.map(x => `<option value="${x.nombre}"></option>`).join('');
+        return data;
+      } catch (e) {
+        console.error('loadColaboradores()', e);
+        dl.innerHTML = '';
+        return [];
+      }
+    }
+
+    // ===== Backend helpers =====
+    async function ensureColaboradorId(nombre, supervisorNombreForColab) {
+      const list = await fetch(API + '/colaboradores').then(r => r.json()).catch(() => []);
+      const found = list.find(x => (x.nombre || '').toLowerCase() === nombre.toLowerCase());
+      if (found) return found.colaborador_id;
+
+      const r = await fetch(API + '/colaboradores', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nombre, supervisor_nombre: supervisorNombreForColab || null })
+      });
+      if (!r.ok) throw new Error('No se pudo crear colaborador');
+      const j = await r.json();
+      return j.colaborador_id;
+    }
+
+    // ===== Acciones =====
+    async function onGuardar() {
+      try {
+        const estacion_id = Number(q('#estacion').value);
+        const fecha = q('#fecha').value;
+        const turno = q('#turno').value;
+        const colabNombre = q('#colaborador').value.trim();
+        const supervisorAuditoria = q('#supervisor_auditoria').value.trim();
+
+        if (!estacion_id || !fecha || !colabNombre || !supervisorAuditoria) {
+          toast('Completa encabezado', false); return;
+        }
+
+        const colaborador_id = await ensureColaboradorId(colabNombre, supervisorAuditoria);
+
+        const payload = {
+          encabezado: { estacion_id, colaborador_id, fecha, turno, supervisor_nombre_auditoria: supervisorAuditoria },
+          protocolo_servicio_cliente: getSectionValues('protocolo_servicio_cliente'),
+          presentacion_personal: getSectionValues('presentacion_personal'),
+          politicas_garrafones: getSectionValues('politicas_garrafones'),
+          limpieza_area_modulo: getSectionValues('limpieza_area_modulo'),
+          formas_pago: getSectionValues('formas_pago'),
+          herramienta_trabajo: getSectionValues('herramienta_trabajo'),
+          protocolo_credito: getSectionValues('protocolo_credito'),
+          valores_relevantes: getSectionValues('valores_relevantes')
+        };
+
+        const r = await fetch(API + '/auditorias/full', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!r.ok) throw new Error(await r.text());
+        const j = await r.json();
+        toast('Guardado ✔ Auditoría #' + j.auditoria_id);
+
+        window.location.href = '/bitacora.html';
+      } catch (e) {
+        console.error(e);
+        toast('Error al guardar: ' + (e.message || e), false);
+      }
+    }
+
+    function onLimpiar() {
+      // Encabezado (mantengo tu comportamiento de limpiar textos)
+      qa('input[type=text]').forEach(i => { i.value = ''; i.classList.remove('border-rose-400'); });
+      qa('textarea').forEach(t => { t.value = ''; });
+
+      // Nuevos radios
+      qa('input[type=radio]').forEach(r => { r.checked = false; });
+
+      // Recalcular contadores
+      Object.keys(items).forEach(updateSectionMeta);
+    }
+
+
+
+    // ===== PDF en una sola hoja =====
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function getFieldText(selector) {
+      const el = q(selector);
+      if (!el) return '';
+      if (el.tagName === 'SELECT') {
+        const opt = el.options[el.selectedIndex];
+        return opt && opt.value ? opt.textContent.trim() : '';
+      }
+      return (el.value || '').trim();
+    }
+
+    function formatDateForPdf(dateValue) {
+      if (!dateValue) return 'Sin fecha';
+      const [year, month, day] = dateValue.split('-');
+      if (!year || !month || !day) return dateValue;
+      return `${day}/${month}/${year}`;
+    }
+
+    function getPdfStatus(sectionKey, name) {
+      const yes = document.getElementById(`${sectionKey}_${name}_si`);
+      const no = document.getElementById(`${sectionKey}_${name}_no`);
+      if (yes && yes.checked) return { text: 'SI', cls: 'pdf-si' };
+      if (no && no.checked) return { text: 'NO', cls: 'pdf-no' };
+      return { text: '-', cls: 'pdf-pendiente' };
+    }
+
+    function getPdfTotals() {
+      let si = 0;
+      let no = 0;
+      let pendiente = 0;
+      let total = 0;
+
+      Object.keys(items).forEach(sectionKey => {
+        (items[sectionKey] || []).forEach(([name]) => {
+          total++;
+          const status = getPdfStatus(sectionKey, name).text;
+          if (status === 'SI') si++;
+          else if (status === 'NO') no++;
+          else pendiente++;
+        });
+      });
+
+      const contestadas = si + no;
+      const cumplimiento = contestadas ? Math.round((si / contestadas) * 100) : 0;
+      return { si, no, pendiente, total, contestadas, cumplimiento };
+    }
+
+    function buildPdfHtml() {
+      const totals = getPdfTotals();
+      const estacion = getFieldText('#estacion') || 'Sin estación';
+      const fecha = formatDateForPdf(getFieldText('#fecha'));
+      const colaborador = getFieldText('#colaborador') || 'Sin colaborador';
+      const supervisor = getFieldText('#supervisor_auditoria') || 'Sin supervisor';
+      const turno = getFieldText('#turno') || 'Sin turno';
+
+      const sectionNames = {
+        protocolo_servicio_cliente: 'Protocolo de servicio al cliente',
+        presentacion_personal: 'Presentación personal',
+        politicas_garrafones: 'Políticas de garrafones / crédito flotillas',
+        limpieza_area_modulo: 'Limpieza de área y módulo',
+        formas_pago: 'Formas de pago informadas',
+        herramienta_trabajo: 'Herramienta de trabajo',
+        protocolo_credito: 'Protocolo cliente crédito',
+        valores_relevantes: 'Valores relevantes'
+      };
+
+      const sectionsHtml = Object.keys(items).map((sectionKey, index) => {
+        const rows = (items[sectionKey] || []).map(([name, label]) => {
+          const status = getPdfStatus(sectionKey, name);
+          return `
+            <div class="pdf-item">
+              <div class="pdf-item-name">${escapeHtml(label)}</div>
+              <div class="pdf-pill ${status.cls}">${status.text}</div>
+            </div>`;
+        }).join('');
+
+        const count = answeredCount(sectionKey);
+        const obs = (document.getElementById('obs-' + sectionKey)?.value || '').trim();
+        const obsHtml = obs
+          ? `<div class="pdf-obs"><b>Obs:</b> ${escapeHtml(obs)}</div>`
+          : '';
+
+        return `
+          <section class="pdf-section">
+            <div class="pdf-section-head">
+              <span class="pdf-num">${index + 1}</span>
+              <div class="pdf-section-title">${escapeHtml(sectionNames[sectionKey] || sectionKey)}</div>
+              <div class="pdf-section-count">${count.answered}/${count.total}</div>
+            </div>
+            <div class="pdf-items">
+              ${rows}
+              ${obsHtml}
+            </div>
+          </section>`;
+      }).join('');
+
+      const now = new Date();
+      const generado = now.toLocaleString('es-MX', {
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit'
+      });
+
+      return `
+        <div class="pdf-page">
+          <div class="pdf-content">
+            <header class="pdf-header">
+              <div>
+                <h1 class="pdf-title">Bitácora de Auditoría</h1>
+                <p class="pdf-subtitle">Reporte compacto de revisión - ARY</p>
+              </div>
+              <div class="pdf-score">
+                <strong>${totals.cumplimiento}%</strong>
+                <span>Cumplimiento sobre respuestas contestadas</span>
+              </div>
+            </header>
+
+            <div class="pdf-meta">
+              <div class="pdf-meta-box"><span class="pdf-label">Estación</span><span class="pdf-value">${escapeHtml(estacion)}</span></div>
+              <div class="pdf-meta-box"><span class="pdf-label">Fecha</span><span class="pdf-value">${escapeHtml(fecha)}</span></div>
+              <div class="pdf-meta-box"><span class="pdf-label">Colaborador</span><span class="pdf-value">${escapeHtml(colaborador)}</span></div>
+              <div class="pdf-meta-box"><span class="pdf-label">Supervisor</span><span class="pdf-value">${escapeHtml(supervisor)}</span></div>
+              <div class="pdf-meta-box"><span class="pdf-label">Turno</span><span class="pdf-value">${escapeHtml(turno)}</span></div>
+            </div>
+
+            <div class="pdf-summary">
+              <div class="pdf-stat"><span>Si</span><b>${totals.si}</b></div>
+              <div class="pdf-stat"><span>No</span><b>${totals.no}</b></div>
+              <div class="pdf-stat"><span>Pendientes</span><b>${totals.pendiente}</b></div>
+              <div class="pdf-stat"><span>Total</span><b>${totals.total}</b></div>
+            </div>
+
+            <div class="pdf-sections">
+              ${sectionsHtml}
+            </div>
+
+            <div class="pdf-footer">
+              <span>Generado: ${escapeHtml(generado)}</span>
+              <span>Documento generado automáticamente desde la bitácora de auditoría.</span>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    async function waitFrame() {
+      return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+
+    function getPdfAvailableBox(page) {
+      const style = getComputedStyle(page);
+      const width = page.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const height = page.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      return { width, height };
+    }
+
+    async function buscarMejorEscala(page, content) {
+      const available = getPdfAvailableBox(page);
+      const minScale = 0.30;
+      // Permite AGRANDAR el contenido. Antes el máximo era 1 y por eso quedaba mucho espacio en blanco.
+      const maxScale = 1.85;
+      let low = minScale;
+      let high = maxScale;
+      let best = minScale;
+
+      content.style.transform = 'none';
+      content.style.maxWidth = 'none';
+      content.style.height = 'auto';
+      content.style.margin = '0';
+
+      // Búsqueda binaria: ocupa todo el ancho y luego agranda hasta llenar la altura sin cortar.
+      for (let i = 0; i < 16; i++) {
+        const mid = (low + high) / 2;
+        content.style.width = `${available.width / mid}px`;
+        await waitFrame();
+
+        const visualWidth = content.scrollWidth * mid;
+        const visualHeight = content.scrollHeight * mid;
+        const fits = visualWidth <= available.width + 1 && visualHeight <= available.height + 1;
+
+        if (fits) {
+          best = mid;
+          low = mid;
+        } else {
+          high = mid;
+        }
+      }
+
+      return Math.max(minScale, Math.min(maxScale, best * 0.995));
+    }
+
+    async function aplicarEscalaPdf(page, content, scale) {
+      const available = getPdfAvailableBox(page);
+      content.style.width = `${available.width / scale}px`;
+      content.style.transform = `scale(${scale})`;
+      await waitFrame();
+    }
+
+    async function ajustarPdfAUnaHoja() {
+      const page = document.querySelector('#pdf-area .pdf-page');
+      const content = document.querySelector('#pdf-area .pdf-content');
+      if (!page || !content) return;
+
+      page.classList.remove('pdf-compact', 'pdf-ultra');
+      let scale = await buscarMejorEscala(page, content);
+
+      // Solo compacta cuando hay demasiada información y necesita reducirse.
+      if (scale < 0.78) {
+        page.classList.add('pdf-compact');
+        scale = await buscarMejorEscala(page, content);
+      }
+
+      if (scale < 0.62) {
+        page.classList.add('pdf-ultra');
+        scale = await buscarMejorEscala(page, content);
+      }
+
+      await aplicarEscalaPdf(page, content, scale);
+
+      // Centra un poquito verticalmente únicamente si aún queda espacio mínimo.
+      const available = getPdfAvailableBox(page);
+      const visualHeight = content.scrollHeight * scale;
+      const extra = Math.max(0, available.height - visualHeight);
+      content.style.marginTop = `${Math.min(10, extra / 2)}px`;
+    }
+
+    async function descargarPdf() {
+      try {
+        if (typeof html2pdf === 'undefined') {
+          toast('No se pudo cargar la librería para PDF. Revisa tu conexión a internet.', false);
+          return;
+        }
+
+        const btn = q('#btn-pdf');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Generando...';
+        }
+
+        const pdfArea = q('#pdf-area');
+        pdfArea.innerHTML = buildPdfHtml();
+        await ajustarPdfAUnaHoja();
+
+        const fecha = getFieldText('#fecha') || new Date().toISOString().slice(0, 10);
+        const colaborador = (getFieldText('#colaborador') || 'auditoria')
+          .toLowerCase()
+          .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_|_$/g, '');
+
+        const options = {
+          margin: 0,
+          filename: `bitacora_auditoria_${fecha}_${colaborador}.pdf`,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: '#ffffff',
+            scrollX: 0,
+            scrollY: 0,
+            windowWidth: 1123,
+            windowHeight: 794
+          },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape', compress: true },
+          pagebreak: { mode: ['avoid-all'] }
+        };
+
+        await html2pdf().set(options).from(pdfArea.querySelector('.pdf-page')).save();
+        toast('PDF descargado ✔');
+      } catch (e) {
+        console.error(e);
+        toast('Error al generar PDF: ' + (e.message || e), false);
+      } finally {
+        const btn = q('#btn-pdf');
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'PDF';
+        }
+      }
+    }
+
+
+    // ===== Init =====
+    (async function init(){
+      Object.keys(items).forEach(renderSection);
+      await checkAPI();
+      await loadEstaciones();
+      await loadColaboradores();
+
+      q('#fecha').valueAsDate = new Date();
+
+      q('#btn-guardar').addEventListener('click', onGuardar);
+      q('#btn-limpiar').addEventListener('click', onLimpiar);
+      q('#btn-pdf').addEventListener('click', descargarPdf);
+
+      // En móvil el botón de bitácora está en el header (o usa el link directo)
+      const b = q('#btn-bitacora');
+      if (b) b.addEventListener('click', ()=> { window.location.href = '/bitacora.html'; });
+    })();
+
+    window.addEventListener('error', (e) => {
+      console.error('GlobalError:', e.message, e.error);
+      try { toast('Error: ' + e.message, false); } catch {}
+    });
+  </script>
+</body>
+</html>

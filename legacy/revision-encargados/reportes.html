@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Reportes — ARY</title>
+  <style>
+    :root{--bg:#f4f7fb;--ink:#0f172a;--muted:#64748b;--line:#dbe4ef;--pri:#2563eb;--pri2:#1d4ed8;--ok:#16a34a;--warn:#d97706;--bad:#dc2626}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);font-family:Arial,Helvetica,sans-serif;color:var(--ink)}
+    .wrap{max-width:1180px;margin:0 auto;padding:28px 18px}
+    .head{display:flex;justify-content:space-between;gap:14px;align-items:center;margin-bottom:18px}
+    h1{margin:0;font-size:30px}.sub{color:var(--muted);margin-top:5px}
+    .card{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 24px rgba(15,23,42,.06);padding:18px;margin-bottom:18px}
+    .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+    label{font-size:12px;font-weight:800;color:#475569;text-transform:uppercase;display:block;margin-bottom:6px}
+    input,select,textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:15px;outline:none;background:white}
+    input:focus,select:focus,textarea:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(37,99,235,.13)}
+    .actions{display:flex;gap:10px;align-items:end}
+    .rBtn{border:0;border-radius:12px;padding:11px 14px;font-weight:800;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+    .rBtn:disabled{opacity:.45;cursor:not-allowed}
+    .rBtnPrimary{background:var(--pri);color:white}.rBtnPrimary:hover{background:var(--pri2)}
+    .rBtnSecondary{background:#e2e8f0;color:#0f172a}
+    .rBtnMini{font-size:12px;padding:8px 10px}
+    .rMsg{font-size:14px;color:var(--muted);margin-top:10px}.rMsg.error{color:var(--bad);font-weight:800}
+    .table{width:100%;border-collapse:collapse;overflow:hidden;border-radius:14px}
+    th,td{border-bottom:1px solid #edf2f7;padding:12px;text-align:left;font-size:14px}
+    th{background:#eff6ff;text-transform:uppercase;font-size:12px;letter-spacing:.05em}
+    .rNum{text-align:center;font-weight:800}.rStation{font-weight:800}.rActions{text-align:center}
+    .rEmpty{text-align:center;color:var(--muted);padding:20px}
+    .pill{display:inline-flex;padding:5px 9px;border-radius:999px;font-size:12px;font-weight:900}
+    .pillOk{background:#dcfce7;color:#166534}.pillWarn{background:#fef3c7;color:#92400e}.pillBad{background:#fee2e2;color:#991b1b}
+    .hidden{display:none}
+    .fallasPanel{background:#f8fafc;border:1px solid var(--line);border-radius:14px;padding:14px}
+    .fallasPanelHead{display:flex;justify-content:space-between;font-weight:900;margin-bottom:10px}
+    .fallaChecklist{background:white;border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:10px}
+    .fallaChecklistHead{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid #edf2f7;padding-bottom:9px;margin-bottom:10px}
+    .fallaTitle{font-weight:900}.fallaMeta{font-size:12px;color:var(--muted);margin-top:3px}
+    .fallaItem{border-left:4px solid #f97316;background:#fff7ed;border-radius:10px;padding:10px;margin:8px 0}
+    .fallaCat{font-size:12px;color:#c2410c;font-weight:900;text-transform:uppercase}.fallaNombre{font-weight:900;margin-top:3px}.fallaObs{font-size:13px;color:#475569;margin-top:3px}
+    .modal{display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);align-items:center;justify-content:center;padding:18px}
+    .modal.open{display:flex}.modalBox{background:white;max-width:560px;width:100%;border-radius:18px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+    .modalHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.x{border:0;background:#e2e8f0;border-radius:10px;padding:7px 10px;cursor:pointer;font-weight:900}
+    @media(max-width:850px){.grid{grid-template-columns:1fr}.head{align-items:flex-start;flex-direction:column}.actions{align-items:stretch;flex-direction:column}.rBtn{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1>📊 Reportes ARY</h1>
+        <div class="sub">Resumen de bitácoras/checklists por estación.</div>
+      </div>
+      <a class="rBtn rBtnSecondary" href="index.html">← Regresar</a>
+    </div>
+
+    <div class="card">
+      <div class="grid">
+        <div>
+          <label>Desde</label>
+          <input id="desde" type="date">
+        </div>
+        <div>
+          <label>Hasta</label>
+          <input id="hasta" type="date">
+        </div>
+        <div>
+          <label>Estación</label>
+          <select id="estacionId"><option value="">Todas</option></select>
+        </div>
+        <div>
+          <label>Colaborador</label>
+          <input id="colaborador" placeholder="Opcional">
+        </div>
+        <div class="actions">
+          <button id="btnGenerar" class="rBtn rBtnPrimary" type="button">Generar reporte</button>
+        </div>
+      </div>
+      <div id="msg" class="rMsg"></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+        <div id="footerReporte" class="rMsg"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="btnPdf" class="rBtn rBtnSecondary" type="button" disabled>Exportar PDF</button>
+          <button id="btnCorreo" class="rBtn rBtnPrimary" type="button" disabled>Enviar por correo</button>
+        </div>
+      </div>
+
+      <div style="overflow:auto">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Estación</th>
+              <th style="text-align:center">Registros realizados</th>
+              <th style="text-align:center">Total no cumple</th>
+              <th style="text-align:center">Promedio de la estación</th>
+              <th style="text-align:center">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalCorreo" class="modal">
+    <div class="modalBox">
+      <div class="modalHead">
+        <h2 style="margin:0">Enviar reporte por correo</h2>
+        <button id="cerrarCorreo" class="x" type="button">X</button>
+      </div>
+      <label>Destinatarios</label>
+      <input id="mailTo" placeholder="correo@empresa.com, otro@empresa.com">
+      <label style="margin-top:10px">Asunto</label>
+      <input id="mailSubject" value="Reporte de Checklists ARY">
+      <label style="margin-top:10px">Mensaje</label>
+      <textarea id="mailMessage" rows="4">Adjunto reporte PDF del rango seleccionado.</textarea>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px">
+        <button id="cancelarCorreo" class="rBtn rBtnSecondary" type="button">Cancelar</button>
+        <button id="enviarCorreo" class="rBtn rBtnPrimary" type="button">Enviar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="reportes.js?v=4"></script>
+</body>
+</html>

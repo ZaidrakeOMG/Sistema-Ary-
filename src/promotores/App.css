@@ -1,0 +1,161 @@
+/* ====== Base / Theme ====== */
+:root{
+  --bg-0: #0b1020;
+  --bg-1: #0f1733;
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-2: rgba(255, 255, 255, 0.10);
+  --border: rgba(255, 255, 255, 0.14);
+  --text: rgba(255, 255, 255, 0.92);
+  --muted: rgba(255, 255, 255, 0.65);
+
+  --brand: #646cff;
+  --brand-2: #61dafb;
+
+  --radius: 18px;
+  --radius-sm: 12px;
+  --shadow: 0 18px 60px rgba(0,0,0,0.35);
+  --shadow-soft: 0 10px 30px rgba(0,0,0,0.25);
+
+  --max: 1100px;
+}
+
+*{ box-sizing: border-box; }
+
+html, body{
+  height: 100%;
+}
+
+body{
+  margin: 0;
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+  line-height: 1.5;
+
+  /* Fondo con gradiente + “spotlights” */
+  background:
+    radial-gradient(900px 500px at 15% 10%, rgba(100,108,255,0.28), transparent 55%),
+    radial-gradient(800px 520px at 85% 25%, rgba(97,218,251,0.22), transparent 55%),
+    radial-gradient(700px 500px at 50% 90%, rgba(255,255,255,0.06), transparent 60%),
+    linear-gradient(180deg, var(--bg-0), var(--bg-1));
+}
+
+/* ====== App Container ====== */
+#root{
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 1.25rem;
+
+  text-align: center;
+}
+
+/* ====== Logo ====== */
+.logo{
+  height: clamp(4.5rem, 10vw, 6.5rem);
+  padding: 1.2rem;
+  border-radius: 999px;
+
+  /* “Glow” suave y elevación */
+  background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.10), transparent 55%);
+  box-shadow: var(--shadow-soft);
+  border: 1px solid rgba(255,255,255,0.10);
+
+  will-change: transform, filter;
+  transition: transform 220ms ease, filter 220ms ease, box-shadow 220ms ease;
+}
+
+.logo:hover{
+  transform: translateY(-3px) scale(1.03);
+  filter: drop-shadow(0 0 22px rgba(100,108,255,0.35));
+  box-shadow: 0 22px 70px rgba(0,0,0,0.42);
+}
+
+.logo.react:hover{
+  filter: drop-shadow(0 0 26px rgba(97,218,251,0.38));
+}
+
+/* Animación más elegante (giro + “float” suave) */
+@keyframes logo-float-spin{
+  0%   { transform: translateY(0) rotate(0deg); }
+  50%  { transform: translateY(-4px) rotate(180deg); }
+  100% { transform: translateY(0) rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: no-preference){
+  a:nth-of-type(2) .logo{
+    animation: logo-float-spin 18s linear infinite;
+  }
+}
+
+/* ====== Card ====== */
+.card{
+  width: min(720px, 100%);
+  padding: clamp(1.25rem, 2.5vw, 2.25rem);
+
+  text-align: left;
+  border-radius: var(--radius);
+
+  background: linear-gradient(180deg, var(--surface), rgba(255,255,255,0.03));
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+
+  transition: transform 200ms ease, border-color 200ms ease, background 200ms ease;
+}
+
+.card:hover{
+  transform: translateY(-2px);
+  border-color: rgba(255,255,255,0.22);
+  background: linear-gradient(180deg, var(--surface-2), rgba(255,255,255,0.035));
+}
+
+/* Si dentro de .card tienes títulos o botones, esto suele lucir bien */
+.card h1, .card h2, .card h3{
+  margin: 0 0 0.75rem;
+  letter-spacing: -0.02em;
+}
+
+.card p{
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
+
+/* ====== Docs text ====== */
+.read-the-docs{
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+/* ====== Links (por si los usas) ====== */
+a{
+  color: color-mix(in oklab, var(--brand) 85%, white 15%);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+a:hover{
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ====== Focus accesible ====== */
+:focus-visible{
+  outline: 3px solid color-mix(in oklab, var(--brand) 70%, white 30%);
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+
+/* ====== Responsive pequeños ====== */
+@media (max-width: 520px){
+  #root{ gap: 1rem; }
+  .card{ text-align: left; border-radius: var(--radius-sm); }
+}

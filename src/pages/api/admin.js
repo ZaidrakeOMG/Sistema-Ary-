@@ -1,0 +1,2 @@
+import {updateUser} from '../../lib/auth.mjs';import {modules} from '../../lib/modules.mjs';
+export async function POST({request,locals}){try{await updateUser(locals.user,await request.json(),modules.map(m=>m.permission));return Response.json({ok:true})}catch(e){console.error('Admin:',e.message);return Response.json({error:'No fue posible aplicar el cambio. Verifica los datos y permisos.'},{status:400})}}

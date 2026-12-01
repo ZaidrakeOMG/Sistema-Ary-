@@ -1,0 +1,12 @@
+export const modules = [
+ {id:'examen',permission:'examen',name:'Examen ARY',group:'Formación',icon:'EX',description:'Evaluaciones de conocimientos y resultados.'},
+ {id:'capacitacion-nuevos',permission:'Capacitacion A Personal de nuevo ingreso',name:'Capacitación',group:'Formación',icon:'CA',description:'Seguimiento al personal de nuevo ingreso.',env:'ARY_CAPACITACION_URL',fallback:'http://127.0.0.1:4001'},
+ {id:'revision-encargados',permission:'Revision a encargdo de estacion',name:'Revisión de encargados',group:'Operación',icon:'RE',description:'Revisión semanal, bitácoras y reportes.',env:'ARY_REVISION_URL',fallback:'http://127.0.0.1:4025'},
+ {id:'evaluacion-promotores',permission:'Check List Promotores',name:'Evaluación de promotores',group:'Operación',icon:'EP',description:'Checklists, firmas, bitácoras y reportes.',env:'ARY_PROMOTORES_URL',fallback:'http://127.0.0.1:4086'},
+ {id:'auditoria-estacion',permission:'Check List',name:'Auditoría de estaciones',group:'Control',icon:'AU',description:'Evidencias, pendientes, aprobaciones y reportes.',env:'ARY_AUDITORIA_URL',fallback:'https://10.20.20.154:3888'},
+ {id:'inventarios-combustible',permission:'Inventarios Combustible',name:'Inventarios de combustible',group:'Control',icon:'IN',description:'Existencias, compras, pipas y costos.',env:'ARY_INVENTARIOS_URL',fallback:'https://10.20.20.154:8090'}
+];
+export const moduleById = id => modules.find(m=>m.id===id);
+export const isAdmin = u => String(u?.rol||'').toLowerCase()==='admin';
+export const canUse = (u,m) => Boolean(u && m && (isAdmin(u) || u.apps.includes(m.permission)));
+export const modulePath = id => '/modulos/'+id+'/';
