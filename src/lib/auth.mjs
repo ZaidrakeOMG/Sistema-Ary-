@@ -7,7 +7,7 @@ let roleTable;
 const env = key => process.env[key];
 export async function db(){
  if(!connection){
-  const config={server:env('SQL_SERVER'),port:Number(env('SQL_PORT')||1433),database:env('SQL_DATABASE')||'ary_portal',user:env('SQL_USER'),password:env('SQL_PASSWORD'),options:{encrypt:env('SQL_ENCRYPT')==='true',trustServerCertificate:env('SQL_TRUST_CERT')==='true'},pool:{min:0,max:10,idleTimeoutMillis:30000}};
+  const config={server:env('SQL_SERVER'),port:Number(env('SQL_PORT')||1433),database:env('ARY_AUTH_DATABASE')||'ARY_SISTEMA',user:env('SQL_USER'),password:env('SQL_PASSWORD'),options:{encrypt:env('SQL_ENCRYPT')==='true',trustServerCertificate:env('SQL_TRUST_CERT')==='true'},pool:{min:0,max:10,idleTimeoutMillis:30000}};
   if(!config.server||!config.user||!config.password)throw new Error('Configuración SQL incompleta');
   connection=new sql.ConnectionPool(config).connect().catch(e=>{connection=undefined;throw e;});
  }
@@ -21,11 +21,11 @@ async function rolesTable(){
  roleTable=v.plural?'dbo.usuario_roles':'dbo.usuario_rol';return roleTable;
 }
 function apps(raw){try{const a=JSON.parse(raw||'[]');return Array.isArray(a)?a.map(String):[]}catch{return []}}
-function clean(r){return {id:r.id,nombre:r.nombre_completo,correo:r.correo,rol:r.rol,activo:!!r.activo,apps:apps(r.apps_permitidas)}}
+function clean(r){return {id:r.id,nombre:r.nombre_completo,correo:r.correo,rol:r.rol,activo:!!r.activo,foto:!!r.tiene_foto,apps:apps(r.apps_permitidas)}}
 async function readUser(field,value){
  const p=await db(),t=await rolesTable();
  const req=p.request().input('v',field==='id'?sql.Int:sql.NVarChar(255),value);
- const r=await req.query('SELECT TOP 1 u.id,u.nombre_completo,u.correo,u.activo,u.contrasena_hash,u.apps_permitidas,(SELECT TOP 1 r.nombre FROM '+t+' ur JOIN dbo.roles r ON r.id=ur.rol_id WHERE ur.usuario_id=u.id ORDER BY ur.id DESC) rol FROM dbo.usuarios u WHERE u.'+field+'=@v');
+ const r=await req.query('SELECT TOP 1 u.id,u.nombre_completo,u.correo,u.activo,u.contrasena_hash,u.apps_permitidas,CASE WHEN u.foto IS NULL THEN 0 ELSE 1 END tiene_foto,(SELECT TOP 1 r.nombre FROM '+t+' ur JOIN dbo.roles r ON r.id=ur.rol_id WHERE ur.usuario_id=u.id ORDER BY ur.id DESC) rol FROM dbo.usuarios u WHERE u.'+field+'=@v');
  return r.recordset[0];
 }
 export async function login(email,password){
@@ -70,7 +70,7 @@ export async function updateUser(actor,body,allowed){
 export async function createUser(actor,body,allowed){
  if(!isAdmin(actor))throw new Error('Sin autorización');
  const nombre=String(body.nombre||'').trim(),correo=String(body.correo||'').trim().toLowerCase(),password=String(body.password||''),rol=String(body.rol||'').trim();
- if(!nombre||nombre.length>150||!/^\S+@\S+\.\S+$/.test(correo)||correo.length>100||password.length<12||Buffer.byteLength(password)>72||!['contador','cajero','supervisor'].includes(rol))throw new Error('Datos inválidos');
+ if(!nombre||nombre.length>150||!/^\S+@\S+\.\S+$/.test(correo)||correo.length>100||password.length<12||Buffer.byteLength(password)>72||!['contador','cajero','supervisor','colaborador'].includes(rol))throw new Error('Datos inválidos');
  const p=await db(),t=await rolesTable(),hash=await bcrypt.hash(password,12);
  const selected=(Array.isArray(body.apps)?body.apps:[]).filter(a=>allowed.includes(a));
  const tx=new sql.Transaction(p);await tx.begin();

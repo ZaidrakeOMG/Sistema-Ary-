@@ -1,0 +1,2 @@
+import {download} from '../../../lib/collab.mjs';
+export async function GET({params,locals}){const r=await download(locals.user,params.id);if(!r)return new Response('No disponible',{status:404});return new Response(new Uint8Array(r.archivo),{headers:{'Content-Type':'application/octet-stream','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(r.archivo_nombre),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})}
