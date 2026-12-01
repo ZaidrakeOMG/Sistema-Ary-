@@ -7,6 +7,7 @@ const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 export async function ALL({params,request,url,redirect,locals}){
  const m=moduleById(params.modulo);if(!m)return new Response('Módulo no encontrado',{status:404});
  const route=params.ruta||'';
+ if(m.id==='examen'&&route==='index.html'&&['GET','HEAD'].includes(request.method))return redirect('/modulos/examen/',302);
  if(/%(?:2e|2f|5c|25)/i.test(route))return new Response('Ruta inválida',{status:400});
  if(route.split('/').some(x=>x==='..'||x.startsWith('.'))||route.includes('\\'))return new Response('Ruta inválida',{status:400});
  if(route.startsWith('detalle/')&&m.id==='auditoria-estacion')return redirect(modulePath(m.id)+'detalle.html?id='+encodeURIComponent(route.slice(8)));
