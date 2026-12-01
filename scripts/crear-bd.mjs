@@ -23,7 +23,7 @@ try{
    const email=String(u.correo||'').trim().toLowerCase();if(!email||email.length>100)continue;
    const hash=String(u.contrasena_hash||'');if(!hash)continue;
    const safeHash=/^\$2[aby]\$/.test(hash)?hash:await bcrypt.hash(hash,12);
-   const role=['admin','contador','cajero','supervisor','colaborador'].includes(u.rol)?u.rol:'colaborador';
+   const normalizedRole=String(u.rol||'').trim().toLowerCase();const role=['admin','contador','cajero','supervisor','colaborador'].includes(normalizedRole)?normalizedRole:'colaborador';
    const tx=new sql.Transaction(target);await tx.begin();
    try{const r=await new sql.Request(tx).input('email',sql.NVarChar(100),email).input('nombre',sql.NVarChar(150),String(u.nombre_completo||email).slice(0,150)).input('hash',sql.NVarChar(255),safeHash).input('activo',sql.Bit,!!u.activo).input('apps',sql.NVarChar(sql.MAX),String(u.apps_permitidas||'[]')).query("IF NOT EXISTS(SELECT 1 FROM dbo.usuarios WITH (UPDLOCK,HOLDLOCK) WHERE correo=@email) INSERT dbo.usuarios(nombre_completo,correo,contrasena_hash,activo,apps_permitidas) OUTPUT INSERTED.id VALUES(@nombre,@email,@hash,@activo,@apps)");
    if(r.recordset?.length){await new sql.Request(tx).input('id',sql.Int,r.recordset[0].id).input('role',sql.NVarChar(50),role).query('INSERT dbo.usuario_roles(usuario_id,rol_id) SELECT @id,id FROM dbo.roles WHERE nombre=@role');count++;}

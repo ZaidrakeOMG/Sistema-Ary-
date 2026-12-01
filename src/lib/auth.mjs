@@ -39,7 +39,7 @@ export async function login(email,password){
 }
 function secret(){const s=env('ARY_SESSION_SECRET')||'';if(s.length<32)throw new Error('ARY_SESSION_SECRET debe tener al menos 32 caracteres');return s;}
 function sign(s){return createHmac('sha256',secret()).update(s).digest('base64url')}
-export const cookie='ary_session';
+export const cookie='ary_session_v2';
 export function token(user){const payload=Buffer.from(JSON.stringify({id:user.id,exp:Date.now()+8*3600000,nonce:randomBytes(16).toString('hex')})).toString('base64url');return payload+'.'+sign(payload)}
 export async function session(cookies){
  const raw=cookies.get(cookie)?.value;if(!raw)return null;
@@ -62,7 +62,7 @@ export async function updateUser(actor,body,allowed){
   if(id===actor.id)throw new Error('No puedes desactivar tu propia cuenta');
   await p.request().input('id',sql.Int,id).input('activo',sql.Bit,body.activo===true).query('UPDATE dbo.usuarios SET activo=@activo WHERE id=@id');
  }else if(body.action==='password'){
-  const pass=String(body.password||'');if(pass.length<12||pass.length>72)throw new Error('Usa entre 12 y 72 caracteres');
+  const pass=String(body.password||'');if(pass.length<12||Buffer.byteLength(pass)>72)throw new Error('Usa entre 12 y 72 caracteres');
   await p.request().input('id',sql.Int,id).input('hash',sql.NVarChar(255),await bcrypt.hash(pass,12)).query('UPDATE dbo.usuarios SET contrasena_hash=@hash WHERE id=@id');
  }else throw new Error('Acción inválida');
 }
