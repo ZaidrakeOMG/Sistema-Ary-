@@ -7,6 +7,6 @@ export const modules = [
  {id:'inventarios-combustible',permission:'Inventarios Combustible',name:'Inventarios de combustible',group:'Control',icon:'IN',description:'Existencias, compras, pipas y costos.',env:'ARY_INVENTARIOS_URL',fallback:'https://10.20.20.154:8090'}
 ];
 export const moduleById = id => modules.find(m=>m.id===id);
-export const isAdmin = u => String(u?.rol||'').toLowerCase()==='admin';
-export const canUse = (u,m) => Boolean(u && m && (isAdmin(u) || u.apps.includes(m.permission)));
+export const isAdmin = u => { const owner=String(process.env.ARY_SUPERADMIN_EMAIL||'').trim().toLowerCase(); return Boolean(owner && u?.activo===true && String(u.correo||'').trim().toLowerCase()===owner && String(u.rol||'').toLowerCase()==='superadmin'); };
+export const canUse = (u,m) => Boolean(u && m && (isAdmin(u) || (Array.isArray(u.apps)&&u.apps.includes(m.permission))));
 export const modulePath = id => '/modulos/'+id+'/';

@@ -39,7 +39,7 @@ export async function login(email,password){
 }
 function secret(){const s=env('ARY_SESSION_SECRET')||'';if(s.length<32)throw new Error('ARY_SESSION_SECRET debe tener al menos 32 caracteres');return s;}
 function sign(s){return createHmac('sha256',secret()).update(s).digest('base64url')}
-export const cookie='ary_session_v2';
+export const cookie='ary_session_v3';
 export function token(user){const payload=Buffer.from(JSON.stringify({id:user.id,exp:Date.now()+8*3600000,nonce:randomBytes(16).toString('hex')})).toString('base64url');return payload+'.'+sign(payload)}
 export async function session(cookies){
  const raw=cookies.get(cookie)?.value;if(!raw)return null;
@@ -48,12 +48,13 @@ export async function session(cookies){
 export function setSession(cookies,user){cookies.set(cookie,token(user),{path:'/',httpOnly:true,sameSite:'strict',secure:env('ARY_SECURE_COOKIE')!=='false',maxAge:28800})}
 export function clearSession(cookies){cookies.delete(cookie,{path:'/'})}
 export function sameOrigin(request){const origin=request.headers.get('origin');return origin!==null && origin===(env('ARY_PUBLIC_ORIGIN')||new URL(request.url).origin)}
-export async function listUsers(){const p=await db(),t=await rolesTable();const r=await p.request().query('SELECT u.id,u.nombre_completo,u.correo,u.activo,u.apps_permitidas,(SELECT TOP 1 r.nombre FROM '+t+' ur JOIN dbo.roles r ON r.id=ur.rol_id WHERE ur.usuario_id=u.id ORDER BY ur.id DESC) rol FROM dbo.usuarios u ORDER BY u.nombre_completo');return r.recordset.map(clean)}
+export async function listUsers(actor){if(!isAdmin(actor))throw new Error('Sin autorización');const p=await db(),t=await rolesTable();const r=await p.request().query('SELECT u.id,u.nombre_completo,u.correo,u.activo,u.apps_permitidas,(SELECT TOP 1 r.nombre FROM '+t+' ur JOIN dbo.roles r ON r.id=ur.rol_id WHERE ur.usuario_id=u.id ORDER BY ur.id DESC) rol FROM dbo.usuarios u ORDER BY u.nombre_completo');return r.recordset.map(clean)}
 export async function updateUser(actor,body,allowed){
  if(!isAdmin(actor))throw new Error('Sin autorización');
  const id=Number(body.id),p=await db();
  if(!Number.isInteger(id)||id<1)throw new Error('Usuario inválido');
  const target=await readUser('id',id);if(!target)throw new Error('Usuario no encontrado');
+ if(String(target.rol||'').toLowerCase()==='superadmin'&&id!==actor.id)throw new Error('Cuenta protegida');
  if(body.action==='permisos'){
   const current=apps(target.apps_permitidas).filter(a=>!allowed.includes(a));
   const selected=(Array.isArray(body.apps)?body.apps:[]).filter(a=>allowed.includes(a));
@@ -61,6 +62,10 @@ export async function updateUser(actor,body,allowed){
  }else if(body.action==='activo'){
   if(id===actor.id)throw new Error('No puedes desactivar tu propia cuenta');
   await p.request().input('id',sql.Int,id).input('activo',sql.Bit,body.activo===true).query('UPDATE dbo.usuarios SET activo=@activo WHERE id=@id');
+ }else if(body.action==='rol'){
+  if(id===actor.id||String(target.rol||'').toLowerCase()==='superadmin')throw new Error('Cuenta protegida');
+  const rol=String(body.rol||'');if(!['contador','cajero','supervisor','colaborador'].includes(rol))throw new Error('Rol inválido');
+  const t=await rolesTable(),tx=new sql.Transaction(p);await tx.begin();try{const r=await new sql.Request(tx).input('rol',sql.NVarChar(50),rol).query('SELECT id FROM dbo.roles WHERE nombre=@rol');if(!r.recordset.length)throw new Error('Rol no disponible');await new sql.Request(tx).input('uid',sql.Int,id).query('DELETE FROM '+t+' WHERE usuario_id=@uid');await new sql.Request(tx).input('uid',sql.Int,id).input('rid',sql.Int,r.recordset[0].id).query('INSERT INTO '+t+'(usuario_id,rol_id) VALUES(@uid,@rid)');await tx.commit();}catch(e){await tx.rollback();throw e;}
  }else if(body.action==='password'){
   const pass=String(body.password||'');if(pass.length<12||Buffer.byteLength(pass)>72)throw new Error('Usa entre 12 y 72 caracteres');
   await p.request().input('id',sql.Int,id).input('hash',sql.NVarChar(255),await bcrypt.hash(pass,12)).query('UPDATE dbo.usuarios SET contrasena_hash=@hash WHERE id=@id');

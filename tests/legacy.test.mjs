@@ -1,6 +1,6 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {rewriteSource,rewritePayload,renderLegacy} from '../src/lib/legacy.mjs';import {canUse,moduleById} from '../src/lib/modules.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {rewriteSource,rewritePayload,renderLegacy} from '../src/lib/legacy.mjs';import {canUse,moduleById,isAdmin} from '../src/lib/modules.mjs';
 test('API namespaces and navigation',()=>{const s=rewriteSource("fetch('/api/checks'); <a href=\"/\">Inicio</a>",'auditoria-estacion');assert.ok(s.includes('/modulos/auditoria-estacion/api/checks'));assert.ok(s.includes('href="/modulos/auditoria-estacion/"'))});
 test('does not rewrite external links',()=>assert.equal(rewriteSource('https://cdn.example.com/foo','examen'),'https://cdn.example.com/foo'));
 test('private upload paths',()=>assert.deepEqual(rewritePayload({photo:'/uploads/a.jpg'},'auditoria-estacion'),{photo:'/modulos/auditoria-estacion/uploads/a.jpg'}));
-test('permissions deny by default',()=>{const m=moduleById('examen');assert.equal(canUse({rol:'cajero',apps:[]},m),false);assert.equal(canUse({rol:'cajero',apps:['examen']},m),true);assert.equal(canUse({rol:'admin',apps:[]},m),true)});
+test('permissions deny by default',()=>{const m=moduleById('examen');assert.equal(canUse({rol:'cajero',apps:[]},m),false);assert.equal(canUse({rol:'cajero',apps:['examen']},m),true);assert.equal(canUse({rol:'admin',apps:[]},m),false)});
 test('navigation inserted without iframe',()=>{const html=renderLegacy('<html><head></head><body>original</body></html>',moduleById('examen'));assert.ok(html.includes('ary-module-bar'));assert.ok(html.includes('original'));assert.ok(!html.includes('<iframe'))});
