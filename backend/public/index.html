@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Checklist - Nueva</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/app.css" />
+
+  <style>
+    html,
+    body {
+      height: auto !important;
+      min-height: 100%;
+      max-width: 100%;
+      font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      margin: 0;
+      overflow-x: hidden !important;
+      overflow-y: auto !important;
+    }
+
+    .navbar {
+      width: 100%;
+      max-width: 100%;
+    }
+
+    .navbar .container-fluid {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .6rem;
+      max-width: 100%;
+    }
+
+    .navbar-brand {
+      min-width: 0;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-right: 0;
+    }
+
+    .navbar .container-fluid > .d-flex.gap-2 {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      max-width: 100%;
+    }
+
+    .navbar .btn {
+      min-height: 38px;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+
+    main.container {
+      max-width: 100%;
+    }
+
+    #app {
+      max-width: 100%;
+    }
+
+    #toast {
+      max-width: calc(100vw - 24px);
+    }
+
+    @media (max-width: 768px) {
+      .navbar .container-fluid {
+        align-items: flex-start;
+      }
+
+      .navbar-brand {
+        width: 100%;
+        justify-content: center;
+      }
+
+      .navbar .container-fluid > .d-flex.gap-2 {
+        width: 100%;
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .5rem !important;
+      }
+
+      .navbar .btn {
+        width: 100%;
+        justify-content: center;
+        padding: .65rem .45rem;
+        font-size: .9rem;
+      }
+
+      .navbar .btn span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      main.container {
+        padding-left: 12px;
+        padding-right: 12px;
+        margin-top: 1rem !important;
+      }
+
+      .position-fixed.bottom-0.end-0 {
+        left: 0;
+        right: 0 !important;
+        padding: .75rem !important;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .navbar .container-fluid > .d-flex.gap-2 {
+        grid-template-columns: 1fr;
+      }
+
+      .navbar .btn {
+        min-height: 46px;
+        font-size: .95rem;
+      }
+    }
+  </style>
+</head>
+
+<body class="pb-5">
+  <nav class="navbar navbar-dark">
+    <div class="container-fluid py-2">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="/">
+        <i class="bi bi-check2-square" style="font-size:1.2rem; color:#000;"></i>
+        <strong>INICIO - Checklist</strong>
+      </a>
+
+      <div class="d-flex gap-2">
+        <a class="btn btn-sm btn-outline d-flex align-items-center gap-1" href="/bitacora.html">
+          <i class="bi bi-clock-history"></i>
+          <span>Bitácora</span>
+        </a>
+
+        <a class="btn btn-sm btn-outline d-flex align-items-center gap-1" href="/pendientes">
+          <i class="bi bi-exclamation-triangle"></i>
+          <span>Pendientes</span>
+        </a>
+
+        <a class="btn btn-sm btn-outline d-flex align-items-center gap-1" href="/pendientesjg">
+          <i class="bi bi-clipboard-check"></i>
+          <span>Pendientes JG</span>
+        </a>
+
+        <a class="btn btn-sm btn-outline d-flex align-items-center gap-1" href="/aprobar">
+          <i class="bi bi-patch-check"></i>
+          <span>Aprobar</span>
+        </a>
+
+        <a class="btn btn-sm btn-outline d-flex align-items-center gap-1" href="/reportes.html">
+          <i class="bi bi-bar-chart-line"></i>
+          <span>Reportes</span>
+        </a>
+
+        <a class="btn btn-sm btn-brand d-flex align-items-center gap-1" href="/">
+          <i class="bi bi-plus-circle"></i>
+          <span>Nueva</span>
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container mt-3">
+    <div class="alert alert-danger text-center fw-bold" role="alert">
+      Cabe recalcar que, si el problema es urgente, favor de comunicarse con el Departamento de Mantenimiento.
+    </div>
+  </div>
+
+  <main class="container my-4" id="app">
+    <div class="text-center text-muted py-5">Cargando...</div>
+  </main>
+
+  <div class="position-fixed bottom-0 end-0 p-3" style="z-index:1080">
+    <div id="toast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+      <div class="toast-body"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      if (!t) return;
+      const body = t.querySelector(".toast-body");
+      if (body) body.innerText = msg;
+      new bootstrap.Toast(t).show();
+    }
+  </script>
+
+  <script src="/new.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "auditoria-estacion",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "node index.js",
+    "start": "node index.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^17.2.3",
+    "exceljs": "^4.4.0",
+    "express": "^5.1.0",
+    "mssql": "^12.0.0",
+    "multer": "^2.0.2",
+    "nodemailer": "^8.0.7",
+    "pdfkit": "^0.19.1",
+    "web-push": "^3.6.7"
+  }
+}
