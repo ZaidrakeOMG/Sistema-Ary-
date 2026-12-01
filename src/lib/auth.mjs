@@ -66,3 +66,19 @@ export async function updateUser(actor,body,allowed){
   await p.request().input('id',sql.Int,id).input('hash',sql.NVarChar(255),await bcrypt.hash(pass,12)).query('UPDATE dbo.usuarios SET contrasena_hash=@hash WHERE id=@id');
  }else throw new Error('Acción inválida');
 }
+
+export async function createUser(actor,body,allowed){
+ if(!isAdmin(actor))throw new Error('Sin autorización');
+ const nombre=String(body.nombre||'').trim(),correo=String(body.correo||'').trim().toLowerCase(),password=String(body.password||''),rol=String(body.rol||'').trim();
+ if(!nombre||nombre.length>150||!/^\S+@\S+\.\S+$/.test(correo)||correo.length>100||password.length<12||Buffer.byteLength(password)>72||!['contador','cajero','supervisor'].includes(rol))throw new Error('Datos inválidos');
+ const p=await db(),t=await rolesTable(),hash=await bcrypt.hash(password,12);
+ const selected=(Array.isArray(body.apps)?body.apps:[]).filter(a=>allowed.includes(a));
+ const tx=new sql.Transaction(p);await tx.begin();
+ try{
+  const role=await new sql.Request(tx).input('rol',sql.NVarChar(50),rol).query('SELECT TOP 1 id FROM dbo.roles WHERE nombre=@rol');
+  if(!role.recordset.length)throw new Error('Rol no disponible');
+  const ins=await new sql.Request(tx).input('nombre',sql.NVarChar(150),nombre).input('correo',sql.NVarChar(100),correo).input('hash',sql.NVarChar(255),hash).input('apps',sql.NVarChar(sql.MAX),JSON.stringify([...new Set(selected)])).query('INSERT INTO dbo.usuarios(nombre_completo,correo,contrasena_hash,activo,apps_permitidas) OUTPUT INSERTED.id VALUES(@nombre,@correo,@hash,1,@apps)');
+  await new sql.Request(tx).input('uid',sql.Int,ins.recordset[0].id).input('rid',sql.Int,role.recordset[0].id).query('INSERT INTO '+t+'(usuario_id,rol_id) VALUES(@uid,@rid)');
+  await tx.commit();return ins.recordset[0].id;
+ }catch(e){await tx.rollback();throw e;}
+}

@@ -4,14 +4,15 @@ import {moduleById,modulePath} from '../../../lib/modules.mjs';
 import {rewriteSource,rewritePayload,renderLegacy} from '../../../lib/legacy.mjs';
 const aliases={'bitacora':'bitacora.html','pendientes':'apendientes.html','pendientesjg':'pendientesjg.html','aprobar':'aprobar.html','ajustes':'ajustes.html','reportes':'reportes.html','costos.html':'Costos.html'};
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.ico':'image/x-icon','.mp3':'audio/mpeg'};
-export async function ALL({params,request,url,redirect}){
+export async function ALL({params,request,url,redirect,locals}){
  const m=moduleById(params.modulo);if(!m)return new Response('Módulo no encontrado',{status:404});
  const route=params.ruta||'';
+ if(/%(?:2e|2f|5c|25)/i.test(route))return new Response('Ruta inválida',{status:400});
  if(route.split('/').some(x=>x==='..'||x.startsWith('.'))||route.includes('\\'))return new Response('Ruta inválida',{status:400});
  if(route.startsWith('detalle/')&&m.id==='auditoria-estacion')return redirect(modulePath(m.id)+'detalle.html?id='+encodeURIComponent(route.slice(8)));
  const target=(Object.hasOwn(aliases,route)?aliases[route]:route)||'index.html';
  if(['GET','HEAD'].includes(request.method)&&mime[path.extname(target).toLowerCase()]&&!target.includes('/')&&m.id!=='evaluacion-promotores'){
-  try{const data=await readFile(path.join(process.cwd(),'legacy',m.id,target));const ext=path.extname(target).toLowerCase();const body=ext==='.html'?renderLegacy(data.toString(),m):ext==='.js'||ext==='.css'?rewriteSource(data.toString(),m.id):data;return new Response(request.method==='HEAD'?null:body,{headers:{'Content-Type':mime[ext]}});}catch(e){if(e.code!=='ENOENT')throw e;}
+  try{const data=await readFile(path.join(process.cwd(),'legacy',m.id,target));const ext=path.extname(target).toLowerCase();const body=ext==='.html'?renderLegacy(data.toString(),m,locals.user):ext==='.js'||ext==='.css'?rewriteSource(data.toString(),m.id):data;return new Response(request.method==='HEAD'?null:body,{headers:{'Content-Type':mime[ext]}});}catch(e){if(e.code!=='ENOENT')throw e;}
  }
  if(!m.env||!(/^(api\/|uploads\/|imagenes\/)/.test(route)||route==='submit'))return new Response('Ruta no disponible',{status:404});
  if(/^api\/(?:mail\/test|debug|seed)(?:[/-]|$)/i.test(route))return new Response('Ruta de diagnóstico deshabilitada',{status:403});
@@ -28,7 +29,7 @@ export async function ALL({params,request,url,redirect}){
   if(request.method==='HEAD'||[204,304].includes(response.status))return new Response(null,{status:response.status,headers:out});
   const type=out.get('content-type')||'';
   if(type.includes('application/json')){const body=await response.text();try{return new Response(JSON.stringify(rewritePayload(JSON.parse(body),m.id)),{status:response.status,headers:out});}catch{return new Response(body,{status:response.status,headers:out});}}
-  if(type.includes('text/html'))return new Response(renderLegacy(await response.text(),m),{status:response.status,headers:out});
+  if(type.includes('text/html'))return new Response(renderLegacy(await response.text(),m,locals.user),{status:response.status,headers:out});
   return new Response(response.body,{status:response.status,headers:out});
  }catch(e){console.error('Módulo '+m.id+':',e.message);return Response.json({error:'El servicio del módulo no está disponible. Verifica su proceso, dirección y certificado.'},{status:502});}
 }

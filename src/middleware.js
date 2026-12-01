@@ -9,6 +9,6 @@ export const onRequest=defineMiddleware(async(ctx,next)=>{
  const user=await session(ctx.cookies);ctx.locals.user=user;
  if(!user){if(path.startsWith('/api/')||/\/api\//.test(path))return new Response(JSON.stringify({error:'Sesión requerida'}),{status:401,headers:{'Content-Type':'application/json'}});return ctx.redirect('/login');}
  if(path.startsWith('/admin')||path.startsWith('/api/admin')){if(!isAdmin(user))return new Response('Acceso restringido',{status:403});}
- if(path.startsWith('/modulos/')){const id=path.split('/')[2];if(!canUse(user,moduleById(id)))return new Response('No tienes permiso para esta aplicación',{status:403});if(/\/api\/settings(?:\/|$)/.test(path)&&!isAdmin(user))return new Response('Solo administradores',{status:403});}
+ if(path.startsWith('/modulos/')){const id=path.split('/')[2];if(!canUse(user,moduleById(id)))return new Response('No tienes permiso para esta aplicación',{status:403});if(/\/api\/settings(?:\/|$)/i.test(path)&&!isAdmin(user))return new Response('Solo administradores',{status:403});}
  const r=await next();r.headers.set('Cache-Control','no-store');r.headers.set('X-Content-Type-Options','nosniff');r.headers.set('Referrer-Policy','same-origin');r.headers.set('X-Frame-Options','DENY');return r;
 });
