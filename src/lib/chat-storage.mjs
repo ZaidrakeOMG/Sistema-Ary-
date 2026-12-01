@@ -8,7 +8,16 @@ import sql from 'mssql';
 import {db} from './auth.mjs';
 import {allowed} from './collab.mjs';
 import {CHAT_MAX,CHAT_CHUNK,CHAT_PARALLEL,CHAT_TTL,fileName,fileSize,chunkSize,validKey} from './chat-policy.mjs';
-const root=()=>path.resolve(process.env.ARY_CHAT_DIR||path.join(process.cwd(),'data','chat-files'));
+const root=()=>{
+ const dir=path.resolve(process.env.ARY_CHAT_DIR||path.join(process.cwd(),'data','chat-files'));
+ const cwd=process.cwd();
+ for(const part of ['public','dist','legacy','src','services','.git']){
+  const rel=path.relative(path.join(cwd,part),dir);
+  if(rel===''||(!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel)))throw Error('El almacenamiento debe estar fuera de carpetas publicas y de codigo');
+ }
+ if(dir===cwd)throw Error('Selecciona una carpeta privada para los archivos');
+ return dir;
+};
 const files=new Map();let schema;
 export async function ensureChatSchema(){
  if(!schema)schema=(async()=>{const p=await db();await p.request().batch("IF DB_NAME() <> N'ARY_SISTEMA' THROW 50001, 'La mensajeria requiere ARY_SISTEMA', 1; IF COL_LENGTH('dbo.mensajes','archivo_clave') IS NULL ALTER TABLE dbo.mensajes ADD archivo_clave char(36) NULL;");})().catch(e=>{schema=undefined;throw e;});
@@ -45,12 +54,12 @@ export async function uploadChunk(user,key,offset,request){
 }
 export async function finishUpload(user,key){
  const s=owned(user,key);if(s.offset!==s.size)throw Error('La carga todavía no está completa');s.busy=true;
- const partial=location(key,true),final=location(key);let moved=false,committed=false;
+ const partial=location(key,true),final=location(key);let moved=false;
  try{
   await allowed(user,s.other);if((await stat(partial)).size!==s.size)throw Error('Archivo incompleto');
   await rename(partial,final);moved=true;
   const p=await db();const r=await p.request().input('me',sql.Int,user.id).input('other',sql.Int,s.other).input('text',sql.NVarChar(2000),s.text).input('name',sql.NVarChar(180),s.name).input('size',sql.Int,s.size).input('key',sql.Char(36),key).query("INSERT dbo.mensajes(emisor,receptor,texto,archivo_nombre,archivo_bytes,archivo_clave) OUTPUT CONVERT(varchar(20),INSERTED.id) AS id VALUES(@me,@other,@text,@name,@size,@key)");
-  committed=true;return {ok:true,id:r.recordset[0].id};
+  return {ok:true,id:r.recordset[0].id};
  }finally{
   files.delete(key);
   if(!moved)await rm(partial,{force:true}).catch(()=>{});
