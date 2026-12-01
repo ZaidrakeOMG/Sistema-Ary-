@@ -64,6 +64,7 @@
         </div>
       </div>
 
+      <div class="mt-4"><button type="button" id="btn_excel" class="px-4 py-2 rounded-xl bg-emerald-700 text-white">Exportar Excel</button><span id="excel_estado" role="status" class="ml-2 text-sm"></span></div>
       <div class="overflow-x-auto mt-4">
         <table class="w-full text-sm" id="tabla_bitacora">
           <thead>
@@ -605,6 +606,15 @@
       await checkAPI();
 
       q('#btn_buscar').addEventListener('click', (e)=>{ e.preventDefault(); cargarBitacora(); });
+      q('#btn_excel').addEventListener('click', async ()=>{
+        const b=q('#btn_excel'),status=q('#excel_estado');b.disabled=true;status.textContent='Generando Excel...';
+        try{
+          const res=await fetch(API+'/auditorias/export-excel'+buildQuery({nombre:q('#b_nombre').value,desde:q('#b_desde').value,hasta:q('#b_hasta').value}));
+          if(!res.ok)throw new Error('HTTP '+res.status);
+          if(!(res.headers.get('content-type')||'').includes('spreadsheetml'))throw new Error('Respuesta no válida');
+          const url=URL.createObjectURL(await res.blob());const a=document.createElement('a');a.href=url;a.download='bitacora_auditorias.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='Excel generado.';
+        }catch(e){status.textContent='No se pudo exportar: '+e.message;}finally{b.disabled=false;}
+      });
 
       q('#btnClose').addEventListener('click', ()=> safeCloseDialog(q('#dlgDetalle')) );
       q('#btnImprimir').addEventListener('click', ()=> window.print());

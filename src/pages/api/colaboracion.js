@@ -6,5 +6,5 @@ export async function POST({locals,request}){
  try{const len=Number(request.headers.get('content-length'));if(!Number.isFinite(len)||len<1||len>c.FILE_MAX+65536)return Response.json({error:'Archivo demasiado grande o longitud inválida.'},{status:413});
  const f=await request.formData(),a=f.get('action'),u=locals.user;
  if(a==='agregar')await c.requestContact(u,f.get('other'));else if(a==='aceptar'||a==='rechazar')await c.accept(u,f.get('other'),a==='aceptar');else if(a==='enviar')await c.send(u,f);else if(a==='perfil')await c.profile(u,f);else throw new Error('Acción inválida');return Response.json({ok:true});
- }catch(e){console.error('Colaboración:',e.message);return Response.json({error:'No se pudo completar. Verifica el contacto, formato y tamaño del archivo.'},{status:400})}
+ }catch(e){console.error('Colaboración:',e.message);return Response.json({error:/^(Foto máxima|Foto JPEG|Nombre inválido|Tipo de archivo|Mensaje demasiado|Escribe un mensaje|Contacto no|Solicitud no)/.test(e.message)?e.message:'No se pudo completar. Verifica la conexión SQL y los datos.'},{status:400})}
 }
