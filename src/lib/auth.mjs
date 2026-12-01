@@ -1,6 +1,7 @@
 import sql from 'mssql';
 import bcrypt from 'bcryptjs';
 import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
+import {validOrigin} from './origin.mjs';
 import { isAdmin } from './modules.mjs';
 let connection;
 let roleTable;
@@ -47,7 +48,7 @@ export async function session(cookies){
 }
 export function setSession(cookies,user){cookies.set(cookie,token(user),{path:'/',httpOnly:true,sameSite:'strict',secure:env('ARY_SECURE_COOKIE')!=='false',maxAge:28800})}
 export function clearSession(cookies){cookies.delete(cookie,{path:'/'})}
-export function sameOrigin(request){const origin=request.headers.get('origin');return origin!==null && origin===(env('ARY_PUBLIC_ORIGIN')||new URL(request.url).origin)}
+export function sameOrigin(request){return validOrigin(request.headers.get('origin'),env('ARY_PUBLIC_ORIGIN'));}
 export async function listUsers(actor){if(!isAdmin(actor))throw new Error('Sin autorización');const p=await db(),t=await rolesTable();const r=await p.request().query('SELECT u.id,u.nombre_completo,u.correo,u.activo,u.apps_permitidas,(SELECT TOP 1 r.nombre FROM '+t+' ur JOIN dbo.roles r ON r.id=ur.rol_id WHERE ur.usuario_id=u.id ORDER BY ur.id DESC) rol FROM dbo.usuarios u ORDER BY u.nombre_completo');return r.recordset.map(clean)}
 export async function updateUser(actor,body,allowed){
  if(!isAdmin(actor))throw new Error('Sin autorización');
