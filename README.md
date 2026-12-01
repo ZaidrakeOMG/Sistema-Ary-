@@ -14,13 +14,13 @@ Primera versión de integración de las ocho ramas originales: portal y backend 
 No es necesario detenerlos para probar la interfaz nueva. Configura .env del portal con sus URLs reales (por ejemplo HTTPS en auditoría e inventarios); para certificados privados instala una CA confiable o establece NODE_EXTRA_CA_CERTS antes de arrancar. Ejecuta INICIAR.bat. No ejecuta las copias. El navegador usa rutas internas del portal, no iframes.
 
 ## Arquitectura
-Astro SSR, React para promotores, navegación y sesión HttpOnly de ocho horas. Los permisos existentes se consultan en SQL Server (ary_portal) en cada solicitud. Administración de permisos/estado/contraseña. Los cinco servicios conservan su lógica y conexiones independientes; el examen es local. Migración incremental: las interfaces HTML/JS conservan su lógica y estilos y comparten navegación ARY.
+Astro SSR, React para promotores, navegación y sesión HttpOnly de ocho horas. Los permisos existentes se consultan en SQL Server (ary_portal) en cada solicitud. Administración de altas, permisos, estado, contraseña y bitácora local de cambios administrativos. Los cinco servicios conservan su lógica y conexiones independientes; el examen es local. Migración incremental: las interfaces HTML/JS conservan su lógica y estilos y comparten navegación ARY.
 
 ## Pendientes de validar
 - El código original usa las tablas usuario_rol y usuario_roles; esta versión detecta el nombre y prioriza plural si existen ambas. Validar con usuarios existentes.
 - Probar login, roles y permisos, capturas, firmas, cargas, descargas Excel/PDF, correos, reportes y datos con bases de prueba.
 - Validar endpoints y certificados, especialmente inventarios; actualizar enlaces de notificaciones cuando se haga el cambio definitivo.
-- La administración incluye permisos, activar/desactivar y contraseña. Alta, borrado, registro y bitácora global quedan pendientes.
+- La administración incluye alta de cuentas por administrador, permisos, activar/desactivar, contraseña y bitácora de cambios administrativos. Borrado definitivo, registro público y bitácora global de actividad quedan pendientes.
 - Mantenimientos aparece en el portal anterior pero no se recibió su código.
 - Falta rediseñar las pantallas legacy individualmente. No se ejecutó npm install/build ni se probó contra la BD privada desde ChatGPT.
 - No publicar esta versión sin pruebas, HTTPS y firewall para impedir acceso directo a APIs. Rotar credenciales/claves previamente expuestas y hacer privado el repositorio. No se copiaron datos de auditoría, firmas, bases SQLite ni .env al nuevo árbol.
