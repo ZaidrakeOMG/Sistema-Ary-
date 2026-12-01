@@ -791,7 +791,11 @@ function normalize(rows) {
   state.registros.forEach(recalc)
 }
 
+let inventarioCarga=0;
+function estadoInventario(texto,error=false){let box=document.getElementById('ary-inventario-estado');if(!box){box=document.createElement('p');box.id='ary-inventario-estado';box.setAttribute('role','status');box.style.cssText='margin:12px 0;padding:12px;border-radius:10px;font-weight:600';contenedor.before(box)}box.textContent=texto;box.hidden=!texto;box.style.background=error?'#fff1f2':'#f1f5f9';box.style.color=error?'#9f1239':'#334155'}
 async function cargar() {
+  const turno=++inventarioCarga;
+  const btnGuardar=$('#btnGuardar');btnGuardar.disabled=true;estadoInventario('Consultando inventarios...');
   try {
     if (fechaTexto) {
       fechaTexto.textContent = fechaBonita(fechaInput.value)
@@ -807,7 +811,7 @@ async function cargar() {
 
       try {
         const error = await response.json()
-        mensaje = error.message || mensaje
+        mensaje = error.message || error.error || mensaje
       } catch (_) {
         const texto = await response.text()
         mensaje = texto || mensaje
@@ -820,10 +824,16 @@ async function cargar() {
     const data = await response.json()
     console.log('Datos recibidos:', data)
 
+    if(turno!==inventarioCarga)return;
+    if(!Array.isArray(data))throw new Error('La API no devolvió una lista de inventarios.');
     normalize(data)
     render()
+    estadoInventario(data.length?'':'No hay estaciones y productos activos en la base consultada. Verifica la conexión original.',!data.length);
+    btnGuardar.disabled=!data.length;
   } catch (error) {
+    if(turno!==inventarioCarga)return;
     console.error('ERROR CARGAR:', error)
+    state.registros=[];contenedor.replaceChildren();estadoInventario('No se cargaron los datos: '+error.message+' (verifica el backend y su base original).',true);
     notify(error.message)
   }
 }
@@ -845,6 +855,7 @@ function registroTieneCaptura(registro) {
 }
 
 async function guardar() {
+  if($('#btnGuardar').disabled||!state.registros.length)throw new Error('Carga correctamente el inventario antes de guardar');
   state.registros.forEach(recalc)
 
   const registros = state.registros
