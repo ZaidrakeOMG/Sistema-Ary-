@@ -1,0 +1,15 @@
+{
+  "name": "ary-service-auditoria-estacion",
+  "private": true,
+  "version": "0.1.0",
+  "type": "commonjs",
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "express": "^4.22.1",
+    "mssql": "^11.0.1",
+    "multer": "^2.0.2",
+    "nodemailer": "^8.0.7",
+    "pdfkit": "^0.19.1",
+    "exceljs": "^4.4.0"
+  }
+}

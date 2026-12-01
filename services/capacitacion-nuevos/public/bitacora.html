@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bitácora de Auditorías — ARY</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    table { border-collapse: collapse; }
+    thead th, tbody td { border-color: rgb(226 232 240); }
+    tbody tr:nth-child(even) { background-color: rgb(248 250 252); } /* zebra */
+    td, th { line-height: 1.25rem; }
+    .chip { display:inline-flex; align-items:center; gap:.5rem; padding:.125rem .5rem; border-radius:9999px; font-size:.75rem; font-weight:700; border:1px solid transparent;}
+    .chip-si { background:#ecfdf5; color:#065f46; border-color:#a7f3d0; }   /* emerald */
+    .chip-no { background:#fff1f2; color:#9f1239; border-color:#fecdd3; }   /* rose */
+    .chip-na { background:#f1f5f9; color:#334155; border-color:#e2e8f0; }   /* slate */
+    .section-title { font-weight: 700; margin: 0.75rem 0; }
+
+    /* Botón estado (tabla) */
+    .btn-status { font-weight: 800; font-size: .75rem; padding: .45rem .75rem; border-radius: .75rem; border:1px solid; }
+    .btn-ok { background:#ecfdf5; color:#065f46; border-color:#a7f3d0; }
+    .btn-bad { background:#fff1f2; color:#9f1239; border-color:#fecdd3; }
+    .btn-pend { background:#f1f5f9; color:#334155; border-color:#e2e8f0; }
+  </style>
+</head>
+
+<body class="bg-slate-50 min-h-screen">
+  <header class="bg-white border-b sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+      <h1 class="text-2xl font-bold">Bitácora de Auditorías</h1>
+      <nav class="flex items-center gap-2">
+        <a href="/" class="px-3 py-1 rounded-lg text-sm bg-slate-100 hover:bg-slate-200">Captura</a>
+        <span id="status" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+          Conectando API…
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6">
+    <section class="bg-white rounded-2xl shadow p-6">
+      <h2 class="text-lg font-semibold mb-4 flex items-center gap-3">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">Bitácora</span>
+        Consultar auditorías por nombre y fecha
+      </h2>
+
+      <div class="grid md:grid-cols-4 gap-4 items-end">
+        <div>
+          <label class="block text-sm font-medium mb-1">Colaborador</label>
+          <input id="b_nombre" class="w-full border rounded-xl px-3 py-2" placeholder="Nombre (parcial)"/>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Desde</label>
+          <input id="b_desde" type="date" class="w-full border rounded-xl px-3 py-2"/>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Hasta</label>
+          <input id="b_hasta" type="date" class="w-full border rounded-xl px-3 py-2"/>
+        </div>
+        <div class="flex">
+          <button id="btn_buscar" class="px-4 py-2 rounded-xl shadow bg-indigo-600 text-white hover:bg-indigo-700 w-full">
+            Buscar
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto mt-4">
+        <table class="w-full text-sm" id="tabla_bitacora">
+          <thead>
+            <tr class="border-b bg-slate-50">
+              <!-- ✅ Quitamos ID -->
+              <th class="text-left py-2 px-3">Fecha</th>
+              <th class="text-left py-2 px-3">Turno</th>
+              <th class="text-left py-2 px-3">Estación</th>
+              <th class="text-left py-2 px-3">Colaborador</th>
+              <th class="text-left py-2 px-3">Creado</th>
+              <th class="text-left py-2 px-3">Ver</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Modal Detalle -->
+    <dialog id="dlgDetalle" class="rounded-2xl w-full max-w-4xl p-0 drop-shadow-2xl">
+      <div class="p-6">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-3">
+            <h3 class="text-lg font-semibold">Detalle de auditoría</h3>
+            <span id="overallChip" class="chip chip-na">Sin evaluar</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="btnImprimir" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200">Imprimir</button>
+            <button id="btnClose" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200">Cerrar</button>
+          </div>
+        </div>
+
+        <!-- Una sola vista con TODO el contenido -->
+        <div id="detalleContent" class="bg-slate-50 border rounded-xl p-4 max-h-[70vh] overflow-auto"></div>
+      </div>
+    </dialog>
+  </main>
+
+  <footer class="text-center text-xs text-slate-500 py-8">ARY · Bitácora de Auditoría</footer>
+
+  <script>
+    const API = location.origin.includes('localhost') ? 'http://localhost:3000/api' : '/api';
+    const q = (s)=>document.querySelector(s);
+    const qa = (s)=>Array.from(document.querySelectorAll(s));
+
+    // Cache para no pedir el mismo detalle varias veces
+    const statusCache = new Map(); // id -> { ok:boolean, hasAny:boolean }
+    const detailCache = new Map(); // id -> payload
+
+    // Etiquetas por sección/campo (deben coincidir con tu backend)
+    const FIELD_LABELS = {
+      protocolo_servicio_cliente: {
+        saludo_si: 'Saludo',
+        pregunto_producto_si: 'Preguntó qué producto',
+        cuanto_quiere_si: 'Preguntó cuánto quiere',
+        forma_pago_si: 'Indicó forma de pago',
+        indico_bomba_ceros_si: 'Indicó bomba en ceros',
+        ofrecio_aditivo_si: 'Ofreció aditivo',
+        ofrecieron_servicios_si: 'Ofrecieron servicios',
+        se_despidio_si: 'Se despidió',
+        observaciones: 'Observaciones'
+      },
+      presentacion_personal: {
+        pantalon_si: 'Pantalón',
+        camisola_si: 'Camisola',
+        botas_si: 'Botas',
+        gorra_si: 'Gorra',
+        gafette_si: 'Gafete',
+        cabello_si: 'Cabello (presentación)',
+        observaciones: 'Observaciones'
+      },
+      politicas_garrafones: {
+        clientes_credito_flotillas_no_garrafones_si: 'Clientes crédito flotillas NO garrafones',
+        carga_garrafones_solo_debito_especificado_si: 'Garrafones solo con débito especificado',
+        observaciones: 'Observaciones'
+      },
+      limpieza_area_modulo: {
+        plataforma_si: 'Plataforma',
+        dispensarios_si: 'Dispensarios',
+        mangueras_si: 'Mangueras',
+        pistolas_si: 'Pistolas',
+        huesos_si: 'Hueso',
+        tubos_blancos_si: 'Tubos blancos',
+        observaciones: 'Observaciones'
+      },
+      formas_pago: {
+        tarjeta_bancaria_si: 'Tarjeta bancaria',
+        codigo_barras_si: 'Código de barras',
+        tarjeta_ary_si: 'Tarjeta ARY',
+        vales_gasopass_si: 'Vales Gasopass',
+        vales_aciir_si: 'Vales Aciir',
+        vales_efectivale_si: 'Tarjeta Efectivale',
+        debito_o_credito_si: 'Débito o crédito',
+        transferencia_si: 'Transferencia',
+        observaciones: 'Observaciones'
+      },
+      herramienta_trabajo: {
+        calculadora_si: 'Calculadora',
+        cuaderno_si: 'Cuaderno',
+        franela_si: 'Franela',
+        limpiador_vidrios_si: 'Limpiador de vidrios',
+        calibrador_si: 'Calibrador',
+        pluma_si: 'Pluma',
+        banderas_si: 'Banderas',
+        observaciones: 'Observaciones'
+      },
+      protocolo_credito: {
+        falla_codigo_si: 'Cuando falla el código',
+        no_trae_firma_debito_si: 'Sin firma de débito',
+        no_lleva_vale_credito_si: 'Sin vale crédito',
+        paga_con_vpp_ary_si: 'Paga con VPP ARY',
+        observaciones: 'Observaciones'
+      },
+      valores_relevantes: {
+        amabilidad_si: 'Amabilidad',
+        tolerancia_si: 'Tolerancia',
+        responsabilidad_si: 'Responsabilidad',
+        orden_trabajo_si: 'Orden en su trabajo',
+        limpieza_si: 'Limpieza',
+        observaciones: 'Observaciones'
+      }
+    };
+
+    async function checkAPI(){
+      try{
+        const r=await fetch(API+'/health'); const j=await r.json();
+        const el=q('#status');
+        el.textContent=j.ok?'API conectada':'Sin conexión API';
+        el.className='inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold '+(j.ok?'bg-emerald-50 text-emerald-700':'bg-rose-50 text-rose-700');
+      }catch{
+        const el=q('#status');
+        el.textContent='Sin conexión API';
+        el.className='inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700';
+      }
+    }
+
+    function buildQuery(params){
+      const qq = Object.entries(params)
+        .filter(([,v]) => v!==undefined && v!==null && String(v).trim()!=='')
+        .map(([k,v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join('&');
+      return qq?`?${qq}`:'';
+    }
+
+    // ---------- Helpers para formato y booleanos tolerantes ----------
+    function fmtDate(d){
+      if(!d) return '';
+      try {
+        const s = typeof d === 'string' ? d : (d.toISOString?.() || String(d));
+        return s.replace('T',' ').substring(0,10);
+      } catch { return String(d).substring(0,10); }
+    }
+    function fmtDateTime(d){
+      if(!d) return '';
+      try {
+        const s = typeof d === 'string' ? d : (d.toISOString?.() || String(d));
+        return s.replace('T',' ').substring(0,19);
+      } catch { return String(d).replace('T',' ').substring(0,19); }
+    }
+    function isBoolLike(v){
+      if (typeof v === 'boolean') return true;
+      if (typeof v === 'number') return v === 0 || v === 1;
+      if (typeof v === 'string') {
+        const s = v.trim().toLowerCase();
+        return ['1','0','true','false','si','sí','no'].includes(s);
+      }
+      return false;
+    }
+    function toBool(v){
+      if (typeof v === 'boolean') return v;
+      if (typeof v === 'number') return v === 1;
+      if (typeof v === 'string'){
+        const s=v.trim().toLowerCase();
+        return ['1','true','si','sí'].includes(s);
+      }
+      return false;
+    }
+    function escapeHtml(s){
+      return String(s)
+        .replaceAll('&','&amp;')
+        .replaceAll('<','&lt;')
+        .replaceAll('>','&gt;')
+        .replaceAll('"','&quot;')
+        .replaceAll("'",'&#39;');
+    }
+
+    // ---------- Evaluación de cumplimiento ----------
+    function evalSection(sectionKey, obj){
+      const labels = FIELD_LABELS[sectionKey] || {};
+      const keys = Object.keys(labels);
+
+      let hasAny = false;
+      let ok = true;
+
+      if(!obj || typeof obj !== 'object') return { hasAny:false, ok:false };
+
+      for (const campo of keys){
+        if (campo === 'observaciones') continue;
+        if (!(campo in obj)) continue; // si no existe en el payload, no lo contamos
+        const v = obj[campo];
+        if (isBoolLike(v)){
+          hasAny = true;
+          if (!toBool(v)) ok = false;
+        }
+      }
+
+      // Si no hay nada evaluable, lo consideramos NO cumple (para que salga rojo)
+      return { hasAny, ok: hasAny && ok };
+    }
+
+    function evalPayload(payload){
+      let any = false;
+      let okAll = true;
+
+      for (const sec of Object.keys(FIELD_LABELS)){
+        const r = evalSection(sec, payload?.[sec]);
+        if (r.hasAny) {
+          any = true;
+          if (!r.ok) okAll = false;
+        }
+      }
+
+      return { hasAny:any, ok: any && okAll };
+    }
+
+    async function getAuditStatus(auditoriaId){
+      if (statusCache.has(auditoriaId)) return statusCache.get(auditoriaId);
+
+      const r = await fetch(`${API}/auditorias/${auditoriaId}`);
+      if (!r.ok) {
+        const st = { hasAny:false, ok:false };
+        statusCache.set(auditoriaId, st);
+        return st;
+      }
+      const payload = await r.json();
+      detailCache.set(auditoriaId, payload);
+
+      const st = evalPayload(payload);
+      statusCache.set(auditoriaId, st);
+      return st;
+    }
+
+    async function decorateButtonsWithStatus(rows){
+      // Limita concurrencia para no saturar el backend
+      const limit = 4;
+      let i = 0;
+
+      async function worker(){
+        while (i < rows.length){
+          const idx = i++;
+          const id = rows[idx].auditoria_id;
+          const btn = document.querySelector(`button.btn-ver[data-id="${id}"]`);
+          if (!btn) continue;
+
+          try{
+            const st = await getAuditStatus(id);
+            btn.classList.remove('btn-pend','btn-ok','btn-bad');
+            btn.classList.add(st.ok ? 'btn-ok' : 'btn-bad');
+            btn.title = st.ok ? 'Cumple todo' : 'Tiene al menos un NO (o sin evaluación)';
+          }catch{
+            btn.classList.remove('btn-pend','btn-ok');
+            btn.classList.add('btn-bad');
+            btn.title = 'No se pudo evaluar';
+          }
+        }
+      }
+
+      const workers = Array.from({length: Math.min(limit, rows.length)}, () => worker());
+      await Promise.all(workers);
+    }
+
+    async function cargarBitacora(){
+      try{
+        const nombre=q('#b_nombre')?.value.trim()||'';
+        const desde=q('#b_desde')?.value||'';
+        const hasta=q('#b_hasta')?.value||'';
+
+        const r=await fetch(API+'/auditorias'+buildQuery({nombre,desde,hasta}));
+        if(!r.ok) throw new Error('No se pudo cargar bitácora');
+
+        const data=await r.json();
+        const tb=q('#tabla_bitacora tbody');
+        tb.innerHTML='';
+
+        if(!data.length){
+          tb.innerHTML='<tr><td class="py-3 px-3 text-slate-500" colspan="6">Sin resultados</td></tr>';
+          return;
+        }
+
+        data.forEach(row=>{
+          const tr=document.createElement('tr');
+          tr.className='border-b';
+          tr.innerHTML=`
+            <!-- ✅ Quitamos ID -->
+            <td class="py-2 px-3">${(row.fecha||'').toString().substring(0,10)}</td>
+            <td class="py-2 px-3">${row.turno||''}</td>
+            <td class="py-2 px-3">${row.estacion||''}</td>
+            <td class="py-2 px-3">${row.colaborador||''}</td>
+            <td class="py-2 px-3">${(row.creado_en||'').toString().replace('T',' ').substring(0,19)}</td>
+            <td class="py-2 px-3">
+              <button
+                data-id="${row.auditoria_id}"
+                class="btn-ver btn-status btn-pend hover:opacity-90"
+              >Mostrar aquí</button>
+            </td>`;
+          tb.appendChild(tr);
+        });
+
+        qa('.btn-ver').forEach(btn=>btn.addEventListener('click', abrirDetalle));
+
+        // ✅ Pinta rojo/verde según cumplimiento
+        decorateButtonsWithStatus(data);
+
+      }catch(err){
+        console.error(err);
+        alert(err.message || String(err));
+      }
+    }
+
+    // ---------- Modal Detalle ----------
+    function safeOpenDialog(dlg){
+      try {
+        if (typeof dlg.showModal === 'function') dlg.showModal();
+        else dlg.setAttribute('open','');
+      } catch {
+        dlg.setAttribute('open','');
+      }
+    }
+    function safeCloseDialog(dlg){
+      try {
+        if (typeof dlg.close === 'function') dlg.close();
+        else dlg.removeAttribute('open');
+      } catch {
+        dlg.removeAttribute('open');
+      }
+    }
+
+    async function abrirDetalle(e){
+      const id = e.currentTarget.getAttribute('data-id');
+      const dlg = q('#dlgDetalle');
+      const cont = q('#detalleContent');
+      const chip = q('#overallChip');
+
+      cont.innerHTML = '<div class="text-slate-500">Cargando detalle…</div>';
+      chip.className = 'chip chip-na';
+      chip.textContent = 'Evaluando…';
+
+      safeOpenDialog(dlg);
+
+      try {
+        // Usa cache si ya lo trajimos para pintar el botón
+        let payload = detailCache.get(id);
+        if (!payload){
+          const r = await fetch(`${API}/auditorias/${id}`);
+          if (!r.ok) throw new Error(`HTTP ${r.status}: no se pudo cargar detalle`);
+          payload = await r.json();
+          detailCache.set(id, payload);
+        }
+
+        const st = evalPayload(payload);
+        statusCache.set(id, st);
+
+        chip.className = `chip ${st.ok ? 'chip-si' : 'chip-no'}`;
+        chip.textContent = st.ok ? 'CUMPLE' : 'NO CUMPLE';
+
+        renderDetalleCompleta(payload);
+      } catch (err) {
+        console.error('❌ Error cargando detalle:', err);
+        chip.className = 'chip chip-no';
+        chip.textContent = 'NO CARGÓ';
+
+        cont.innerHTML = `
+          <div class="text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
+            Error al cargar detalle. ${escapeHtml(err.message || String(err))}
+          </div>`;
+      }
+    }
+
+    // ---------- Render COMPLETO ----------
+    function renderDetalleCompleta(payload){
+      const cont = q('#detalleContent');
+      cont.innerHTML = '';
+
+      if (!payload || typeof payload !== 'object') {
+        cont.innerHTML = '<div class="text-rose-700 bg-rose-50 border rounded-xl p-3">Respuesta vacía o inválida.</div>';
+        return;
+      }
+
+      // Encabezado (sin ID)
+      cont.appendChild(seccionEncabezado(payload.encabezado));
+
+      // Secciones
+      Object.keys(FIELD_LABELS).forEach(key=>{
+        cont.appendChild(seccionTabla(key, payload[key]));
+      });
+    }
+
+    function seccionEncabezado(enc){
+      const wrap = document.createElement('section');
+      wrap.className = 'mb-5';
+
+      const title = document.createElement('h4');
+      title.className = 'section-title';
+      title.textContent = 'Encabezado';
+      wrap.appendChild(title);
+
+      if(!enc){
+        wrap.appendChild(msgVacio('Sin encabezado'));
+        return wrap;
+      }
+
+      const grid = document.createElement('div');
+      grid.className = 'grid md:grid-cols-3 gap-3 text-sm bg-white p-4 rounded-xl border';
+
+      // ✅ Sin auditoría_id
+      grid.innerHTML = `
+        <div><div class="text-slate-500 text-xs">Fecha</div><div class="font-semibold">${fmtDate(enc.fecha)}</div></div>
+        <div><div class="text-slate-500 text-xs">Turno</div><div class="font-semibold">${enc.turno??''}</div></div>
+        <div><div class="text-slate-500 text-xs">Estación</div><div class="font-semibold">${enc.estacion??''}</div></div>
+        <div><div class="text-slate-500 text-xs">Colaborador</div><div class="font-semibold">${enc.colaborador??''}</div></div>
+        <div><div class="text-slate-500 text-xs">Creado</div><div class="font-semibold">${fmtDateTime(enc.creado_en)}</div></div>
+      `;
+      wrap.appendChild(grid);
+      return wrap;
+    }
+
+    function seccionTabla(key, obj){
+      const wrap = document.createElement('section');
+      wrap.className = 'mb-5';
+
+      // Título + chip de la sección
+      const head = document.createElement('div');
+      head.className = 'flex items-center justify-between gap-3';
+
+      const title = document.createElement('h4');
+      title.className = 'section-title m-0';
+      title.textContent = tituloSeccion(key);
+
+      const sectionStatus = evalSection(key, obj);
+      const chip = document.createElement('span');
+      chip.className = `chip ${sectionStatus.ok ? 'chip-si' : 'chip-no'}`;
+      chip.textContent = sectionStatus.ok ? 'Cumple' : 'No cumple';
+
+      head.appendChild(title);
+      head.appendChild(chip);
+      wrap.appendChild(head);
+
+      const labels = FIELD_LABELS[key] || {};
+      const keysEnOrden = Object.keys(labels);
+
+      if(!obj){
+        wrap.appendChild(msgVacio('Sin captura en esta sección.'));
+        return wrap;
+      }
+
+      const rows = [];
+      keysEnOrden.forEach(campo=>{
+        if(campo === 'auditoria_id') return;
+        if(!(campo in obj)) return;
+
+        const etiqueta = labels[campo];
+        const v = obj[campo];
+
+        if (isBoolLike(v)){
+          rows.push(rowYN(etiqueta, toBool(v)));
+        } else if (campo === 'observaciones'){
+          const txt = (v==null ? '' : String(v).trim());
+          if (txt) rows.push(rowTxt(etiqueta, txt));
+        } else {
+          const txt = (v==null ? '' : String(v).trim());
+          if (txt) rows.push(rowTxt(etiqueta, txt));
+        }
+      });
+
+      if(!rows.length){
+        wrap.appendChild(msgVacio('Sin datos capturados.'));
+        return wrap;
+      }
+
+      const table = document.createElement('table');
+      table.className = 'w-full text-sm bg-white rounded-xl overflow-hidden border mt-2';
+      table.innerHTML = `
+        <thead>
+          <tr class="border-b bg-white">
+            <th class="text-left py-2 px-3">Campo</th>
+            <th class="text-left py-2 px-3">Valor</th>
+          </tr>
+        </thead>
+        <tbody></tbody>`;
+
+      const tbody = table.querySelector('tbody');
+      rows.forEach(tr=>tbody.appendChild(tr));
+      wrap.appendChild(table);
+      return wrap;
+    }
+
+    function tituloSeccion(key){
+      return {
+        protocolo_servicio_cliente: 'Servicio al cliente',
+        presentacion_personal: 'Presentación personal',
+        politicas_garrafones: 'Políticas garrafones',
+        limpieza_area_modulo: 'Limpieza área/módulo',
+        formas_pago: 'Formas de pago',
+        herramienta_trabajo: 'Herramienta de trabajo',
+        protocolo_credito: 'Protocolo crédito',
+        valores_relevantes: 'Valores relevantes'
+      }[key] || key;
+    }
+
+    function msgVacio(texto){
+      const d = document.createElement('div');
+      d.className = 'text-slate-500 bg-white border rounded-xl p-3 mt-2';
+      d.textContent = texto;
+      return d;
+    }
+
+    function rowYN(label, bool){
+      const tr = document.createElement('tr');
+      tr.className = 'border-b';
+      tr.innerHTML = `
+        <td class="py-2 px-3">${label}</td>
+        <td class="py-2 px-3">
+          <span class="chip ${bool?'chip-si':'chip-no'}">${bool?'Sí':'No'}</span>
+        </td>`;
+      return tr;
+    }
+
+    function rowTxt(label, text){
+      const tr = document.createElement('tr');
+      tr.className = 'border-b';
+      tr.innerHTML = `
+        <td class="py-2 px-3">${label}</td>
+        <td class="py-2 px-3 whitespace-pre-wrap">${escapeHtml(String(text))}</td>`;
+      return tr;
+    }
+
+    (async function init(){
+      await checkAPI();
+
+      q('#btn_buscar').addEventListener('click', (e)=>{ e.preventDefault(); cargarBitacora(); });
+
+      q('#btnClose').addEventListener('click', ()=> safeCloseDialog(q('#dlgDetalle')) );
+      q('#btnImprimir').addEventListener('click', ()=> window.print());
+
+      await cargarBitacora();
+    })();
+  </script>
+</body>
+</html>
