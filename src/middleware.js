@@ -1,6 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 import { session,sameOrigin } from './lib/auth.mjs';
-import { moduleById,canUse,isAdmin } from './lib/modules.mjs';
+import { moduleById,canUse,isAdmin,EXAM_PATH } from './lib/modules.mjs';
 export const onRequest=defineMiddleware(async(ctx,next)=>{
  const path=ctx.url.pathname;
  if(!['GET','HEAD','OPTIONS'].includes(ctx.request.method)&&!sameOrigin(ctx.request))return new Response('Origen no autorizado. Abre Sistema ARY desde la direccion configurada en ARY_PUBLIC_ORIGIN.',{status:403});
@@ -10,5 +10,6 @@ export const onRequest=defineMiddleware(async(ctx,next)=>{
  if(!user){if(path.startsWith('/api/')||/\/api\//.test(path))return new Response(JSON.stringify({error:'Sesión requerida'}),{status:401,headers:{'Content-Type':'application/json'}});return ctx.redirect('/login');}
  if(path.startsWith('/admin')||path.startsWith('/api/admin')){if(!isAdmin(user))return new Response('Acceso restringido',{status:403});}
  if(path.startsWith('/modulos/')){const id=path.split('/')[2];if(!canUse(user,moduleById(id)))return new Response('No tienes permiso para esta aplicación',{status:403});if(/\/api\/settings(?:\/|$)/i.test(path)&&!isAdmin(user))return new Response('Solo administradores',{status:403});}
+ if(['GET','HEAD'].includes(ctx.request.method)&&/^\/modulos\/examen(?:\/(?:index(?:\.html)?|examen\.html))?\/?$/i.test(path))return new Response(null,{status:302,headers:{Location:EXAM_PATH,'Cache-Control':'no-store'}});
  const r=await next();r.headers.set('Cache-Control','no-store');r.headers.set('X-Content-Type-Options','nosniff');r.headers.set('Referrer-Policy','same-origin');r.headers.set('X-Frame-Options','DENY');return r;
 });

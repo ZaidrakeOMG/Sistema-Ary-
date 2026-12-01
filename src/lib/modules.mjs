@@ -9,4 +9,5 @@ export const modules = [
 export const moduleById = id => modules.find(m=>m.id===id);
 export const isAdmin = u => { const owner=String(process.env.ARY_SUPERADMIN_EMAIL||'').trim().toLowerCase(); return Boolean(owner && u?.activo===true && String(u.correo||'').trim().toLowerCase()===owner && String(u.rol||'').trim().toLowerCase()==='superadmin'); };
 export const canUse = (u,m) => Boolean(u && m && (isAdmin(u) || (Array.isArray(u.apps)&&u.apps.includes(m.permission))));
-export const modulePath = id => '/modulos/'+id+'/';
+export const EXAM_PATH='/modulos/examen/evaluacion/';
+export const modulePath = id => id==='examen'?EXAM_PATH:'/modulos/'+id+'/';

@@ -1,13 +1,18 @@
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
-import {moduleById,modulePath} from '../../../lib/modules.mjs';
+import {moduleById,modulePath,EXAM_PATH} from '../../../lib/modules.mjs';
 import {rewriteSource,rewritePayload,renderLegacy} from '../../../lib/legacy.mjs';
 const aliases={'bitacora':'bitacora.html','pendientes':'apendientes.html','pendientesjg':'pendientesjg.html','aprobar':'aprobar.html','ajustes':'ajustes.html','reportes':'reportes.html','costos.html':'Costos.html','costos.js':'Costos.js'};
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.ico':'image/x-icon','.mp3':'audio/mpeg'};
 export async function ALL({params,request,url,redirect,locals}){
  const m=moduleById(params.modulo);if(!m)return new Response('Módulo no encontrado',{status:404});
  const route=params.ruta||'';
- if(m.id==='examen'&&route==='index.html'&&['GET','HEAD'].includes(request.method))return redirect('/modulos/examen/',302);
+ if(m.id==='examen'){
+  if(!['GET','HEAD'].includes(request.method))return new Response('Método no permitido',{status:405,headers:{Allow:'GET, HEAD'}});
+  if(!route||/^(?:index\.html|index|examen\.html)\/?$/i.test(route))return redirect(EXAM_PATH,302);
+  // The original HTML is kept only as a reference for the question-bank tests.
+  if(!/^imagen[123]\.png$/.test(route))return new Response('Recurso no disponible',{status:404});
+ }
  if(/%(?:2e|2f|5c|25)/i.test(route))return new Response('Ruta inválida',{status:400});
  if(route.split('/').some(x=>x==='..'||x.startsWith('.'))||route.includes('\\'))return new Response('Ruta inválida',{status:400});
  if(route.startsWith('detalle/')&&m.id==='auditoria-estacion')return redirect(modulePath(m.id)+'detalle.html?id='+encodeURIComponent(route.slice(8)));

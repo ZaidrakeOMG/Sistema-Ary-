@@ -1,7 +1,9 @@
 import {login,setSession,sameOrigin} from '../../lib/auth.mjs';
+import pkg from '../../../package.json';
+import {EXAM_PATH} from '../../lib/modules.mjs';
 const attempts=new Map();
 const headers={'Cache-Control':'no-store','X-ARY-Login-Version':'3'};
-export function GET(){return Response.json({service:'ARY Login',version:3},{headers});}
+export function GET(){return Response.json({service:'ARY Login',version:3,release:pkg.version,examen:EXAM_PATH},{headers});}
 export async function POST({request,cookies,redirect}){
  const json=(request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()==='application/json';
  const fail=(code,msg,status)=>json?Response.json({error:msg,code},{status,headers}):redirect('/login?error='+code,303);
