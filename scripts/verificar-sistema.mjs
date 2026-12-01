@@ -1,7 +1,7 @@
 import sql from 'mssql';
 import {readFile,access} from 'node:fs/promises';
 import {parseEnv} from 'node:util';
-import {services,directory} from './services.mjs';
+import {services,directory,integratedURL} from './services.mjs';
 const results=[];const line=(apartado,estado,detalle)=>results.push({apartado,estado,detalle});
 const routes={
  'revision-encargados':['/api/estaciones','/api/checklist-definiciones','/api/colaboradores?q=ARY'],
@@ -13,7 +13,7 @@ const routes={
 async function checkService(s){
  try{const cfg=parseEnv(await readFile(directory(s)+'/.env','utf8'));if(!cfg.SQL_DATABASE||!cfg.SQL_SERVER)throw new Error('Falta SQL_DATABASE o SQL_SERVER');line(s.id,'CONFIG','BD: '+cfg.SQL_DATABASE+' / '+cfg.SQL_SERVER);}
  catch(e){line(s.id,'AVISO','Configuracion integrada: '+e.message);}
- const base=process.argv.includes('--integrado')?'http://127.0.0.1:'+s.port:process.env[s.variable]||'http://127.0.0.1:'+s.port;
+ const base=process.argv.includes('--original')?(process.env[s.variable]||'http://127.0.0.1:'+s.originalPort):integratedURL(s);line(s.id,'URL',base);
  for(const route of routes[s.id]){
   try{const r=await fetch(new URL(route,base),{signal:AbortSignal.timeout(15000),redirect:'manual'});const data=await r.json().catch(()=>null);if(!r.ok||!data||typeof data!=='object'||data.ok===false)throw new Error('HTTP '+r.status+(data?.error||data?.message?' / API reporta error':''));
   line(s.id,'OK',route.split('?')[0]+(Array.isArray(data)?' / '+data.length+' filas':' / JSON correcto'));}

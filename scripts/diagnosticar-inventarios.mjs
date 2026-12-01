@@ -1,8 +1,9 @@
 import {readFile,writeFile,copyFile} from 'node:fs/promises';import {parseEnv} from 'node:util';import path from 'node:path';import sql from 'mssql';
+import {services,integratedURL} from './services.mjs';
 const dir=path.resolve('services','inventarios-combustible'),local=path.join(dir,'.env'),original=path.join(process.env.USERPROFILE||'C:\\Users\\admin','Desktop','inventarios-combustible - copia','.env');
 const sync=process.argv.includes('--sincronizar');let pool;
 try{
- const old=await readFile(original,'utf8').catch(()=>null);
+ const old=await readFile(original,'utf8').catch(()=>readFile(path.join(path.dirname(path.dirname(original)),'inventarios-combustible','.env'),'utf8').catch(()=>null));
  const current=await readFile(local,'utf8').catch(()=>null);
  const cfg=parseEnv(sync?old||'':current||'');
  if(sync&&!old)throw new Error('No se encontró el .env original. No se modificó nada.');
@@ -14,5 +15,5 @@ try{
  const result=await pool.request().query("SELECT DB_NAME() AS base, (SELECT COUNT_BIG(*) FROM dbo.Estaciones WHERE activa=1) AS estaciones, (SELECT COUNT_BIG(*) FROM dbo.Productos WHERE activo=1) AS productos, (SELECT COUNT_BIG(*) FROM dbo.Inventarios) AS inventarios");
  console.table(result.recordset);
  if(sync){if(current)await copyFile(local,local+'.respaldo-'+Date.now());await writeFile(local,old,'utf8');console.log('Configuración original recuperada en la copia integrada. Reinicia con npm run start:all.');}
- else{const root=parseEnv(await readFile('.env','utf8'));const base=root.ARY_INVENTARIOS_URL||'http://127.0.0.1:8090';try{const r=await fetch(new URL('/api/inventarios?fecha='+new Date().toISOString().slice(0,10),base),{signal:AbortSignal.timeout(12000),redirect:'manual'});const data=await r.json().catch(()=>null);console.log('API Inventarios: HTTP '+r.status+'; '+(Array.isArray(data)?data.length+' filas devueltas':'respuesta no válida'));if(!r.ok||!Array.isArray(data))process.exitCode=1;}catch(e){console.error('API no disponible: '+(e.cause?.code||e.message)+'. Comprueba si el backend integrado está iniciado y si la URL es HTTP o HTTPS.');process.exitCode=1;}}
+ else{const root=parseEnv(await readFile('.env','utf8'));const base=process.argv.includes('--original')?(root.ARY_INVENTARIOS_URL||'https://10.20.20.154:8090'):integratedURL(services.find(s=>s.id==='inventarios-combustible'));try{const r=await fetch(new URL('/api/inventarios?fecha='+new Date().toISOString().slice(0,10),base),{signal:AbortSignal.timeout(12000),redirect:'manual'});const data=await r.json().catch(()=>null);console.log('API Inventarios: HTTP '+r.status+'; '+(Array.isArray(data)?data.length+' filas devueltas':'respuesta no válida'));if(!r.ok||!Array.isArray(data))process.exitCode=1;}catch(e){console.error('API no disponible: '+(e.cause?.code||e.message)+'. Comprueba si el backend integrado está iniciado y si la URL es HTTP o HTTPS.');process.exitCode=1;}}
 }catch(e){console.error('ERROR: '+e.message);process.exitCode=1;}finally{if(pool)await pool.close();}

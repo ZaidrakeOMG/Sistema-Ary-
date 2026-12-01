@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {parseEnv} from 'node:util';
 import net from 'node:net';
 import path from 'node:path';
-import {services,directory,root} from './services.mjs';
+import {services,directory,root,integratedURL} from './services.mjs';
 const children=[];let closing=false;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const listening=(port)=>new Promise(resolve=>{const c=net.connect({port,host:'127.0.0.1'});let done=false;const finish=v=>{if(done)return;done=true;c.destroy();resolve(v)};c.setTimeout(750);c.once('connect',()=>finish(true));c.once('error',()=>finish(false));c.once('timeout',()=>finish(false))});
@@ -20,14 +20,15 @@ try{
  for(const s of services){
   const dir=directory(s);const config=parseEnv(await readFile(path.join(dir,'.env'),'utf8'));
   for(const k of ['SQL_SERVER','SQL_USER','SQL_PASSWORD','SQL_DATABASE'])if(!config[k])throw new Error(s.id+': falta '+k+' en su .env local');
-  if(!await free(s.port))throw new Error('Puerto '+s.port+' ocupado. No se iniciarán copias paralelas. Detén manualmente los servicios originales o utiliza npm start con sus URLs.');
+  if(!await free(s.port))throw new Error('Puerto interno '+s.port+' ocupado. Detén la instancia integrada anterior. Los puertos originales no se utilizan.');
+  if(s.id==='inventarios-combustible'&&config.SQL_DATABASE.trim().toLowerCase()!=='inventarioscombustible')throw new Error('Inventarios debe utilizar InventariosCombustible. Importa su .env original.');
   if(s.id==='auditoria-estacion'){if(!config.UPLOADS_DIR||!path.isAbsolute(config.UPLOADS_DIR))throw new Error('Auditoría requiere UPLOADS_DIR absoluto');await access(config.UPLOADS_DIR);}
   configs.push({s,dir,config});
  }
  if(!await free(Number(process.env.PORT||8788)))throw new Error('Puerto del portal ocupado.');
  for(const {s,dir,config} of configs){
   if(closing)break;
-  const inherited=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^(SQL_|SMTP_|ARY_|SSL_|PORT$|HOST$|PUBLIC_APP_URL$|NODE_ENV$|UPLOADS_DIR$|HTTP_PORT$|ADMIN_SETTINGS_PIN$)/.test(k)));
+  const inherited=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|PROGRAMFILES|PROGRAMFILES\(X86\)|PROGRAMDATA|SYSTEMDRIVE|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|OS|LANG|LC_ALL|TZ|NODE_EXTRA_CA_CERTS)$/i.test(k)));
   const env={...inherited,...config,PORT:String(s.port),HOST:'127.0.0.1',SSL_ENABLED:'0',HTTP_PORT:'0',NODE_ENV:'production',PUBLIC_APP_URL:(process.env.ARY_PUBLIC_ORIGIN||'http://127.0.0.1:8788')+'/modulos/'+s.id};
   const c=spawn(process.execPath,[s.file],{cwd:dir,env,windowsHide:true,stdio:['ignore','pipe','pipe']});
   children.push(c);const log=createWriteStream(path.join(root,'logs',s.id+'.log'),{flags:'a'});c.stdout.pipe(log,{end:false});c.stderr.pipe(log,{end:false});c.on('exit',()=>log.end());c.on('error',()=>stop(1));
@@ -37,7 +38,7 @@ try{
   c.on('exit',code=>{if(!closing){console.error(s.id+' se detuvo ('+code+')');stop(1);}});
  }
  if(!closing){
-  const env={...process.env};for(const s of services)env[s.variable]='http://127.0.0.1:'+s.port;
+  const env={...process.env};for(const s of services)env[s.variable]=integratedURL(s);
   const portal=spawn(process.execPath,['./dist/server/entry.mjs'],{cwd:root,env,windowsHide:true,stdio:'inherit'});children.push(portal);portal.on('error',()=>stop(1));portal.on('exit',code=>stop(code||0));
   console.log('Sistema ARY: '+(env.ARY_PUBLIC_ORIGIN||'http://127.0.0.1:8788'));
  }

@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {services,integratedURL} from '../scripts/services.mjs';
+test('integrated ports do not collide with original ports or portal',()=>{assert.equal(new Set(services.map(s=>s.port)).size,services.length);const reserved=new Set([8788,...services.map(s=>s.originalPort)]);for(const s of services){assert.ok(!reserved.has(s.port));assert.equal(integratedURL(s),'http://127.0.0.1:'+s.port);}});

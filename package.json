@@ -1,12 +1,12 @@
 {
   "name": "sistema-ary",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "astro dev --host 127.0.0.1 --port 8788",
     "build": "astro build",
-    "start": "node --env-file=.env ./dist/server/entry.mjs",
+    "start": "node --env-file=.env scripts/start-all.mjs",
     "test": "node --test tests/*.test.mjs",
     "configurar": "node scripts/configure.mjs",
     "start:all": "node --env-file=.env scripts/start-all.mjs",
@@ -14,7 +14,9 @@
     "verificar-login": "node --env-file=.env scripts/check-login.mjs",
     "configurar-superadmin": "node --env-file=.env scripts/configurar-superadmin.mjs",
     "diagnosticar-inventarios": "node scripts/diagnosticar-inventarios.mjs",
-    "verificar-sistema": "node --env-file=.env scripts/verificar-sistema.mjs"
+    "verificar-sistema": "node --env-file=.env scripts/verificar-sistema.mjs",
+    "start:portal": "node --env-file=.env ./dist/server/entry.mjs",
+    "importar-env": "node scripts/importar-env.mjs"
   },
   "dependencies": {
     "astro": "^5.16.0",

@@ -22,7 +22,7 @@ const sqlConfig = {
   server: process.env.SQL_SERVER,
   port: Number(process.env.SQL_PORT || 1433),
   database: process.env.SQL_DATABASE,
-  options: { encrypt: false, trustServerCertificate: true },
+  options: { encrypt: String(process.env.SQL_ENCRYPT || 'false').toLowerCase() === 'true', trustServerCertificate: String(process.env.SQL_TRUST_CERT || 'true').toLowerCase() === 'true' },
   pool: { max: 10, min: 0, idleTimeoutMillis: 30000 },
   connectionTimeout: 30000,
   requestTimeout: 60000
