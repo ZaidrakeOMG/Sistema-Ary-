@@ -238,14 +238,14 @@ function notify(message) {
 }
 
 async function fetchJson(url, options) {
-  const response = await fetch(url, options)
+  const response = await fetch(url, { ...options, signal: options?.signal || AbortSignal.timeout(45000) })
 
   if (!response.ok) {
     let mensaje = 'No se pudo cargar la información'
 
     try {
       const error = await response.json()
-      mensaje = error.message || mensaje
+      mensaje = error.message || error.error || mensaje
     } catch (_) {
       const texto = await response.text()
       mensaje = texto || mensaje

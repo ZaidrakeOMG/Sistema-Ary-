@@ -22,10 +22,12 @@ export function renderLegacy(html,m,user){
  const menu=modules.filter(x=>canUse(user,x)).map(x=>'<a href="'+modulePath(x.id)+'">'+escapeHtml(x.name)+'</a>').join('')+'<a href="/colaboracion">Contactos y mensajes</a><a href="/pdf">Herramientas PDF</a>'+(isAdmin(user)?'<a href="/admin">Usuarios y permisos</a>':'');
  const profile='<a class="ary-profile-link" href="/perfil">'+(user?.foto?'<img class="ary-profile-photo" src="/api/foto/'+Number(user.id)+'" alt="">':'')+'Mi perfil</a>';
  const bar='<nav id="ary-module-bar" aria-label="Sistema ARY"><a href="/"><img src="/ary-logo.png" alt="ARY"> <span>Centro de aplicaciones</span></a><strong>'+escapeHtml(m.name)+'</strong><details class="ary-module-menu"><summary>Aplicaciones ▾</summary><div>'+menu+'</div></details>'+profile+'<form action="/api/logout" method="post"><button type="submit">Cerrar sesión</button></form></nav>';
+ const wrapped=['inventarios-combustible','auditoria-estacion','examen'].includes(m.id);
+ const resize='<script>(()=>{const bar=document.getElementById("ary-module-bar");if(!bar)return;const sync=()=>document.documentElement.style.setProperty("--ary-bar-height",bar.offsetHeight+"px");sync();if(window.ResizeObserver)new ResizeObserver(sync).observe(bar);window.addEventListener("resize",sync);})();</script>';
  let result=rewriteSource(html,m.id);
  result=result.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+'<base href="'+base+'">');
  result=result.replace(/<\/head>/i,'<link rel="stylesheet" href="/ary-shell.css"></head>');
- result=result.replace(/<body(?:\s[^>]*)?>/i,tag=>tag+bar+(['inventarios-combustible','auditoria-estacion'].includes(m.id)?'<div id="ary-legacy-content" style="display:contents">':''));
- if(['inventarios-combustible','auditoria-estacion'].includes(m.id))result=result.replace(/<\/body>/i,'</div></body>');
+ result=result.replace(/<body(?:\s[^>]*)?>/i,tag=>tag.replace(/>$/,' data-ary-module="'+escapeHtml(m.id)+'">')+bar+resize+(wrapped?'<div id="ary-legacy-content">':''));
+ if(wrapped)result=result.replace(/<\/body>/i,'</div></body>');
  return result;
 }

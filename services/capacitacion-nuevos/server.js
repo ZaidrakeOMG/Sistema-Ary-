@@ -33,7 +33,7 @@ async function getPool() {
 app.use(express.static(path.join(__dirname, 'public')));
 
 // --- /api/health ---
-app.get('/api/health', (_req, res) => res.json({ ok: true }));
+app.get('/api/health', async (_req, res) => {try{const p=await getPool();await p.request().query('SELECT TOP (1) estacion_id FROM dbo.estaciones');res.json({ok:true});}catch(e){console.error('Health SQL:',e.message);res.status(503).json({ok:false,error:'No se pudo consultar SQL de capacitación'});}});
 
 // --- /api/estaciones ---
 app.get('/api/estaciones', async (_req, res) => {

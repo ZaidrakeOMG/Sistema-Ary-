@@ -2748,8 +2748,7 @@ input[type="radio"]{ transform: scale(1.12); accent-color: var(--brand); cursor:
       {view === "checklist" && (
         <div className="paper">
           <div className="hint">
-            API: {api} | loading: {String(loading)} | estaciones: {estaciones.length} | defs: {defs.length}
-            {apiError ? `\nERROR API:\n${apiError}` : ""}
+            {loading ? "Cargando catálogos…" : apiError ? "No se pudieron cargar los catálogos. Recarga la página e inténtalo de nuevo." : `${estaciones.length} estaciones · ${defs.length} puntos de evaluación`}
           </div>
 
           <div className="title">CHECK LIST</div>
@@ -2878,7 +2877,7 @@ input[type="radio"]{ transform: scale(1.12); accent-color: var(--brand); cursor:
             {!encargadoFirmaActual ? "Falta firma del promotor. " : ""}
           </div>
 
-          <div className="hint">Front: 5176 | API: {api}</div>
+          <div className="hint">Sistema ARY · Evaluación de promotores</div>
         </div>
       )}
 
@@ -3167,7 +3166,7 @@ input[type="radio"]{ transform: scale(1.12); accent-color: var(--brand); cursor:
           </div>
 
           <div className="hint" style={{ textAlign: "center" }}>
-            Front: 5176 | API: {api}
+            Sistema ARY · Evaluación de promotores
           </div>
         </div>
       )}
