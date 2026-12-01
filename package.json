@@ -1,6 +1,6 @@
 {
   "name": "sistema-ary",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,8 @@
     "configurar": "node scripts/configure.mjs",
     "start:all": "node --env-file=.env scripts/start-all.mjs",
     "crear-bd": "node --env-file=.env scripts/crear-bd.mjs --importar",
-    "verificar-login": "node --env-file=.env scripts/check-login.mjs"
+    "verificar-login": "node --env-file=.env scripts/check-login.mjs",
+    "configurar-superadmin": "node --env-file=.env scripts/configurar-superadmin.mjs"
   },
   "dependencies": {
     "astro": "^5.16.0",
