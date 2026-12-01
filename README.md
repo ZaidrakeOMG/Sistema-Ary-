@@ -35,3 +35,6 @@ Astro SSR, React para promotores, navegación y sesión HttpOnly de ocho horas. 
 - Esta versión no ha sido compilada ni probada contra el SQL privado; validar primero en pruebas.
 
 Al actualizar desde v0.1, la cookie de sesión cambia para impedir que una sesión antigua se use con identificadores de la nueva BD. Inicia sesión de nuevo. No apuntes ARY_AUTH_DATABASE a ary_portal porque no contiene las tablas y columnas nuevas.
+
+## Superadministracion exclusiva
+El autorregistro esta deshabilitado por codigo, incluso si ARY_ALLOW_REGISTER=true. Configura ARY_SUPERADMIN_EMAIL con el correo del titular y asigna a esa cuenta el rol superadmin directamente en ARY_SISTEMA. No guardes el correo personal ni la contrasena en GitHub. Solo la coincidencia de correo, rol y cuenta activa permite administrar; los administradores anteriores conservan unicamente los permisos de modulos explicitamente asignados. El panel permite crear usuarios, editar permisos, modificar roles ordinarios, activar/desactivar y restablecer contrasenas. No permite crear otros superadministradores ni cambiar el propio rol. Cierra sesion e inicia de nuevo tras actualizar. Cambia el secreto de sesion si estuvo expuesto y utiliza HTTPS.

@@ -14,5 +14,5 @@ IF OBJECT_ID('dbo.mensajes','U') IS NULL
  CREATE TABLE dbo.mensajes(id bigint IDENTITY PRIMARY KEY,emisor int NOT NULL REFERENCES dbo.usuarios(id),receptor int NOT NULL REFERENCES dbo.usuarios(id),texto nvarchar(2000) NOT NULL DEFAULT N'',archivo_nombre nvarchar(180) NULL,archivo varbinary(max) NULL,archivo_bytes int NULL,creado datetime2 NOT NULL DEFAULT SYSUTCDATETIME(),leido bit NOT NULL DEFAULT 0,CHECK(emisor<>receptor));
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name='IX_mensajes_conversacion' AND object_id=OBJECT_ID('dbo.mensajes')) CREATE INDEX IX_mensajes_conversacion ON dbo.mensajes(emisor,receptor,id DESC);
 IF OBJECT_ID('dbo.eventos','U') IS NULL CREATE TABLE dbo.eventos(id bigint IDENTITY PRIMARY KEY,usuario_id int NULL REFERENCES dbo.usuarios(id),accion nvarchar(100) NOT NULL,detalle nvarchar(120) NOT NULL,creado datetime2 NOT NULL DEFAULT SYSUTCDATETIME());
-INSERT dbo.roles(nombre) SELECT v.nombre FROM (VALUES(N'admin'),(N'contador'),(N'cajero'),(N'supervisor'),(N'colaborador')) v(nombre) WHERE NOT EXISTS(SELECT 1 FROM dbo.roles r WHERE r.nombre=v.nombre);
+INSERT dbo.roles(nombre) SELECT v.nombre FROM (VALUES(N'superadmin'),(N'admin'),(N'contador'),(N'cajero'),(N'supervisor'),(N'colaborador')) v(nombre) WHERE NOT EXISTS(SELECT 1 FROM dbo.roles r WHERE r.nombre=v.nombre);
 GO
