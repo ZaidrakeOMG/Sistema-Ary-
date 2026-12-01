@@ -1,10 +1,22 @@
-import { login,setSession } from '../../lib/auth.mjs';
+import {login,setSession,sameOrigin} from '../../lib/auth.mjs';
 const attempts=new Map();
+const headers={'Cache-Control':'no-store','X-ARY-Login-Version':'3'};
+export function GET(){return Response.json({service:'ARY Login',version:3},{headers});}
 export async function POST({request,cookies,redirect}){
- const f=await request.formData();const email=String(f.get('email')||'').trim().toLowerCase();const pass=String(f.get('password')||'');
+ const json=(request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()==='application/json';
+ const fail=(code,msg,status)=>json?Response.json({error:msg,code},{status,headers}):redirect('/login?error='+code,303);
+ // Defense in depth; JSON requests still require the configured trusted Origin.
+ if(!sameOrigin(request))return Response.json({error:'Origen no autorizado. Usa la direccion configurada de Sistema ARY.'},{status:403,headers});
+ const length=Number(request.headers.get('content-length')||0);
+ if(length>8192)return fail('datos','Solicitud demasiado grande.',413);
+ let email,pass;
+ try{const f=json?await request.json():Object.fromEntries(await request.formData());email=String(f.email||'').trim().toLowerCase();pass=String(f.password||'');}catch{return fail('datos','Solicitud incorrecta.',400);}
+ if(!email||email.length>100||!pass||pass.length>256)return fail('datos','Escribe tu correo y contraseña.',400);
  const now=Date.now();for(const [key,v] of attempts)if(v.until<now)attempts.delete(key);
  const key=email;const prev=attempts.get(key)||{count:0,until:now+600000};
- if(prev.count>=8)return redirect('/login?error=limite',303);
+ if(prev.count>=8)return fail('limite','Demasiados intentos. Intenta más tarde.',429);
  prev.count++;attempts.set(key,prev);
- try{if(!email||email.length>255||!pass||pass.length>256)return redirect('/login?error=datos',303);const u=await login(email,pass);if(!u)return redirect('/login?error=datos',303);attempts.delete(key);setSession(cookies,u);return redirect('/',303);}catch(e){console.error('Login:',e.message);return redirect('/login?error=servicio',303);}
+ try{const u=await login(email,pass);if(!u)return fail('datos','Correo o contraseña incorrectos, o cuenta inactiva.',401);
+ attempts.delete(key);setSession(cookies,u);return json?Response.json({ok:true,redirect:'/'},{headers}):redirect('/',303);
+ }catch(e){console.error('Login SQL:',e.message);return fail('servicio','No se pudo conectar al servicio de autenticación.',503);}
 }

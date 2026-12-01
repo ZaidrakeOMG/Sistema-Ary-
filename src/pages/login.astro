@@ -1,4 +1,20 @@
 ---
 const code=Astro.url.searchParams.get('error');const errors={datos:'Verifica el correo y la contraseña.',limite:'Demasiados intentos. Intenta más tarde.',servicio:'No se pudo conectar al servicio de autenticación.'};
 ---
-<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Acceso · Sistema ARY</title><link rel="stylesheet" href="/ary.css"/></head><body class="login-body"><main class="login-wrap"><section class="login-art"><div class="brand"><img src="/ary-logo.png" alt="ARY"/><span>SISTEMA ARY</span></div><span class="eyebrow">GRUPO ARY GASOLINERAS</span><h1>Conectamos tu<br/>operación.</h1><p>Una plataforma. Todas las herramientas de tu equipo.</p><div class="login-orbit"></div><small>PLATAFORMA CORPORATIVA · ARY</small></section><section class="login-panel"><img src="/ary-logo.png" class="login-logo" alt="ARY"/><span class="eyebrow">ACCESO SEGURO</span><h2>Iniciar sesión</h2><p>Ingresa con tu cuenta interna de Sistema ARY.</p>{code&&<p role="alert" class="error">{errors[code]||'No fue posible iniciar sesión.'}</p>}<form method="post" action="/api/login"><label>Correo electrónico<input name="email" type="email" placeholder="correo@empresa.com" autocomplete="username" required/></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required/></label><button class="primary" type="submit">Ingresar al sistema →</button></form><small>Solicita tu cuenta al superadministrador.</small></section></main></body></html>
+<!doctype html><html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Acceso · Sistema ARY</title><link rel="stylesheet" href="/ary.css"/></head><body class="login-body"><main class="login-wrap"><section class="login-art"><div class="brand"><img src="/ary-logo.png" alt="ARY"/><span>SISTEMA ARY</span></div><span class="eyebrow">GRUPO ARY GASOLINERAS</span><h1>Conectamos tu<br/>operación.</h1><p>Una plataforma. Todas las herramientas de tu equipo.</p><div class="login-orbit"></div><small>PLATAFORMA CORPORATIVA · ARY</small></section><section class="login-panel"><img src="/ary-logo.png" class="login-logo" alt="ARY"/><span class="eyebrow">ACCESO SEGURO</span><h2>Iniciar sesión</h2><p>Ingresa con tu cuenta interna de Sistema ARY.</p>{code&&<p role="alert" class="error">{errors[code]||'No fue posible iniciar sesión.'}</p>}<form id="ary-login" method="post" action="/api/login"><label>Correo electrónico<input name="email" type="email" placeholder="correo@empresa.com" autocomplete="username" required/></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required/></label><button class="primary" id="ary-login-submit" type="submit">Ingresar al sistema →</button><p id="ary-login-status" role="alert" aria-live="polite" hidden></p></form><small>Solicita tu cuenta al superadministrador.</small></section></main><script>
+const form=document.querySelector<HTMLFormElement>('#ary-login');
+const button=document.querySelector<HTMLButtonElement>('#ary-login-submit');
+const status=document.querySelector<HTMLElement>('#ary-login-status');
+form?.addEventListener('submit',async e=>{
+ e.preventDefault();if(!button||!status||!form)return;
+ const fields=new FormData(form);
+ button.disabled=true;button.textContent='Verificando acceso...';status.hidden=true;
+ try{
+  const r=await fetch('/api/login',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({email:fields.get('email'),password:fields.get('password')})});
+  const j=await r.json().catch(()=>null);
+  if(r.ok&&j?.ok){window.location.assign('/');return;}
+  status.textContent=j?.error||(r.status===403?'El origen de acceso no está autorizado. Comprueba la dirección del portal.':'El servidor no respondió con el formato esperado.');
+ }catch{status.textContent='No se pudo comunicar con Sistema ARY. Verifica la conexión.';}
+ finally{button.disabled=false;button.textContent='Ingresar al sistema →';if(status.textContent)status.hidden=false;}
+});
+</script><style>#ary-login-status{color:#9c174a;padding:10px;border-radius:8px;background:#fff1f5}#ary-login-status[hidden]{display:none}</style></body></html>

@@ -41,3 +41,6 @@ El autorregistro esta deshabilitado por codigo, incluso si ARY_ALLOW_REGISTER=tr
 
 ## Acceso por IP y proteccion de formularios
 Configura ARY_PUBLIC_ORIGIN con el origen exacto desde el que entraran los empleados (por ejemplo http://10.20.20.154:8788 para pruebas internas). El middleware ARY verifica este origen en todas las solicitudes de escritura, incluidas las de login, sin depender de los encabezados reenviados ni del host detectado por Astro. Se desactiva la comprobacion duplicada del framework. No se permiten solicitudes sin Origin ni origen distinto. Para HTTPS actualiza el origen y habilita cookies seguras. Vuelve a compilar y reinicia tras actualizar.
+
+## Diagnostico de acceso v0.2.1
+El formulario utiliza fetch JSON y muestra errores sin abandonar la pantalla. El endpoint y el middleware validan ARY_PUBLIC_ORIGIN estrictamente. Para actualizar: detén el proceso anterior, git pull --ff-only origin sistema-astro, borra únicamente dist y .astro, npm run build y reinicia. Con el servidor en ejecución, npm run verificar-login comprueba la versión del endpoint, un POST de prueba sin credenciales desde el origen válido (400 esperado) y un POST de origen externo (403 esperado). La prueba no toca SQL ni prueba la contraseña. Si la versión no coincide, revisa el PID que escucha en 8788 y la carpeta de arranque.
