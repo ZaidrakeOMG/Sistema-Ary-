@@ -2,7 +2,7 @@ import {modulePath,modules,canUse,isAdmin} from './modules.mjs';
 const rootPattern = /(["'`])\/(?!\/)(?=(?:api(?:[/?]|["'`])|uploads\/|imagenes\/|submit\b|(?:index|abitacora|bitacora|apendientes|pendientesjg|aprobar|ajustes|detalle|reportes|pipas|costos|ayuda)\.html\b|(?:pendientesjg|pendientes|aprobar|ajustes|detalle|bitacora|reportes)(?:[/?]|["'`])|[\w.-]+\.(?:js|css|mp3|png|jpg|ico)\b))/gi;
 export function rewriteSource(s,id){
  const prefix=modulePath(id).slice(0,-1);
- const original=id==='inventarios-combustible'?s.replace(/document\.body\.innerHTML\s*=/g,"(document.getElementById('ary-legacy-content') || document.body).innerHTML ="):s;
+ const original=id==='inventarios-combustible'?s.replace(/document\.body\.innerHTML\s*=/g,";(document.getElementById('ary-legacy-content') || document.body).innerHTML ="):s;
  return original.replace(/location\.origin\.includes\(['"]localhost['"]\)\s*\?\s*['"]http:\/\/localhost:3000\/api['"]\s*:\s*['"]\/api['"]/g,"'/api'")
  .replace(/window\.API_BASE\s*\|\|\s*["']["']/g,JSON.stringify(prefix))
  .replace(rootPattern,(_,q)=>q+prefix+'/')
