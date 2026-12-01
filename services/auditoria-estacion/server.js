@@ -4622,7 +4622,7 @@ function getLocalNetworkUrls(protocol, port) {
 }
 
 const PORT = Number(process.env.PORT || 3888);
-const HOST = '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
 const SSL_ENABLED = String(process.env.SSL_ENABLED || '0') === '1';
 
 function startHttp() {

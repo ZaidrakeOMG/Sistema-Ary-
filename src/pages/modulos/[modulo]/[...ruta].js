@@ -9,7 +9,7 @@ export async function ALL({params,request,url,redirect}){
  const route=params.ruta||'';
  if(route.split('/').some(x=>x==='..'||x.startsWith('.'))||route.includes('\\'))return new Response('Ruta inválida',{status:400});
  if(route.startsWith('detalle/')&&m.id==='auditoria-estacion')return redirect(modulePath(m.id)+'detalle.html?id='+encodeURIComponent(route.slice(8)));
- const target=aliases[route]||route||'index.html';
+ const target=(Object.hasOwn(aliases,route)?aliases[route]:route)||'index.html';
  if(['GET','HEAD'].includes(request.method)&&mime[path.extname(target).toLowerCase()]&&!target.includes('/')&&m.id!=='evaluacion-promotores'){
   try{const data=await readFile(path.join(process.cwd(),'legacy',m.id,target));const ext=path.extname(target).toLowerCase();const body=ext==='.html'?renderLegacy(data.toString(),m):ext==='.js'||ext==='.css'?rewriteSource(data.toString(),m.id):data;return new Response(request.method==='HEAD'?null:body,{headers:{'Content-Type':mime[ext]}});}catch(e){if(e.code!=='ENOENT')throw e;}
  }

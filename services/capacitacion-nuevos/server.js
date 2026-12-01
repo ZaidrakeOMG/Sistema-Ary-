@@ -261,8 +261,8 @@ app.get('/', (_req, res) => {
 
 // ---------- Iniciar servidor ----------
 // ---------- START ----------
-const PORT = 4001;                // Puerto fijo
-const HOST = '10.20.20.154';      // IP local o del servidor
+const PORT = Number(process.env.PORT || 4001);                // Puerto fijo
+const HOST = process.env.HOST || '127.0.0.1';      // IP local o del servidor
 
 app.listen(PORT, HOST, () => {
   console.log(`✅ Servidor listo en http://${HOST}:${PORT}`);
