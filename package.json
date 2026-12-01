@@ -1,0 +1,14 @@
+{
+  "name": "examen-ary",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+"scripts": {
+  "dev": "astro dev",
+  "build": "astro build",
+  "preview": "astro preview",
+  "start": "node index.js",
+  "test": "echo \"Error: no test specified\" && exit 1"
+}
+
+}
