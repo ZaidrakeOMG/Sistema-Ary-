@@ -1,7 +1,3 @@
-import {mkdir,appendFile,readFile} from 'node:fs/promises';
-import path from 'node:path';
-const file=path.join(process.cwd(),'logs','ary-events.jsonl');
-export async function recordEvent(user,action,detail=''){
- try{await mkdir(path.dirname(file),{recursive:true});await appendFile(file,JSON.stringify({at:new Date().toISOString(),userId:user?.id||null,action,detail:String(detail).slice(0,120)})+'\n',{encoding:'utf8',mode:0o600});}catch(e){console.error('Bitácora:',e.message)}
-}
-export async function recentEvents(){try{return (await readFile(file,'utf8')).split('\n').filter(Boolean).slice(-100).reverse().flatMap(line=>{try{return [JSON.parse(line)]}catch{return []}})}catch(e){if(e.code==='ENOENT')return [];throw e}}
+import sql from 'mssql';import {db} from './auth.mjs';
+export async function recordEvent(user,action,detail=''){try{const p=await db();await p.request().input('id',sql.Int,user?.id||null).input('a',sql.NVarChar(100),String(action).slice(0,100)).input('d',sql.NVarChar(120),String(detail).slice(0,120)).query('INSERT dbo.eventos(usuario_id,accion,detalle) VALUES(@id,@a,@d)')}catch(e){console.error('Bitácora:',e.message)}}
+export async function recentEvents(){const p=await db();return (await p.request().query('SELECT TOP 100 creado at,usuario_id userId,accion action,detalle detail FROM dbo.eventos ORDER BY id DESC')).recordset}

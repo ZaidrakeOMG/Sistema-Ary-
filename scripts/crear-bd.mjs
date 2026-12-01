@@ -10,7 +10,7 @@ try{
  master=await new sql.ConnectionPool({...config,database:'master'}).connect();
  await master.request().batch(schema.split(/^GO\s*$/mi)[0]);
  target=await new sql.ConnectionPool({...config,database:'ARY_SISTEMA'}).connect();
- const body=schema.split(/^GO\s*$/mi)[1].replace(/^\s*USE\s+\[ARY_SISTEMA\];/i,'');
+ const body=schema.split(/^GO[ \t]*\r?$/gmi).slice(2).join('\n').trim();if(!body.includes('dbo.usuarios'))throw new Error('Esquema incompleto');
  await target.request().batch(body);
  console.log('Base ARY_SISTEMA y tablas verificadas.');
  if(process.argv.includes('--importar')){

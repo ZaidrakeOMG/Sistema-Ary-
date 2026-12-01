@@ -13,7 +13,7 @@ if(!await exists(rootEnv)){
   const parsed=parseEnv(await readFile(portalFile,'utf8'));
   const keys=['SQL_SERVER','SQL_PORT','SQL_DATABASE','SQL_USER','SQL_PASSWORD','SQL_ENCRYPT','SQL_TRUST_CERT'];
   const settings=keys.map(k=>{const v=parsed[k];if(v===undefined)return '';if(/[\r\n]/.test(v))throw new Error('Variable SQL de varias líneas; configuración manual requerida.');if(!v.includes('"'))return k+'="'+v+'"';if(!v.includes("'"))return k+"='"+v+"'";throw new Error('Variable SQL con comillas mixtas; configuración manual requerida.');}).filter(Boolean);
-  const out=['HOST=127.0.0.1','PORT=8788',...settings,'ARY_SESSION_SECRET='+randomBytes(48).toString('hex'),'ARY_SECURE_COOKIE=false','ARY_PUBLIC_ORIGIN=http://127.0.0.1:8788',...services.map(s=>s.variable+'=http://127.0.0.1:'+s.port)].join('\n')+'\n';
+  const out=['HOST=127.0.0.1','PORT=8788',...settings,'ARY_SESSION_SECRET='+randomBytes(48).toString('hex'),'ARY_SECURE_COOKIE=false','ARY_AUTH_DATABASE=ARY_SISTEMA','ARY_ALLOW_REGISTER=false','ARY_EMAIL_DOMAIN=','ARY_SOFFICE_PATH=','ARY_GHOSTSCRIPT_PATH=','ARY_PUBLIC_ORIGIN=http://127.0.0.1:8788',...services.map(s=>s.variable+'=http://127.0.0.1:'+s.port)].join('\n')+'\n';
   await writeFile(rootEnv,out,{flag:'wx'});console.log('Configuración del portal creada localmente.');
  }
 }else console.log('Se conserva .env del nuevo portal existente.');
