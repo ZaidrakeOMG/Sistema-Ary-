@@ -1,6 +1,6 @@
 {
   "name": "sistema-ary",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,7 +18,8 @@
     "start:portal": "node --env-file=.env ./dist/server/entry.mjs",
     "importar-env": "node scripts/importar-env.mjs",
     "verificar-bases": "node --env-file=.env scripts/verificar-bases.mjs",
-    "verificar-version": "node --env-file=.env scripts/verificar-version.mjs"
+    "verificar-version": "node --env-file=.env scripts/verificar-version.mjs",
+    "actualizar-chat": "node --env-file=.env scripts/actualizar-chat.mjs"
   },
   "dependencies": {
     "astro": "^5.16.0",

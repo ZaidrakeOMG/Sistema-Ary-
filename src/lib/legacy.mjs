@@ -29,5 +29,6 @@ export function renderLegacy(html,m,user){
  result=result.replace(/<\/head>/i,'<link rel="stylesheet" href="/ary-shell.css"></head>');
  result=result.replace(/<body(?:\s[^>]*)?>/i,tag=>tag.replace(/>$/,' data-ary-module="'+escapeHtml(m.id)+'">')+bar+resize+(wrapped?'<div id="ary-legacy-content">':''));
  if(wrapped)result=result.replace(/<\/body>/i,'</div></body>');
+ if(user)result=result.replace(/<\/body>/i,'<script src="/ary-chat-notify.js" defer></script></body>');
  return result;
 }
