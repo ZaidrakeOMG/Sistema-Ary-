@@ -1,0 +1,44 @@
+import {readFile,access,mkdir} from 'node:fs/promises';
+import {createWriteStream} from 'node:fs';
+import {spawn} from 'node:child_process';
+import {parseEnv} from 'node:util';
+import net from 'node:net';
+import path from 'node:path';
+import {services,directory,root} from './services.mjs';
+const children=[];let closing=false;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const listening=(port)=>new Promise(resolve=>{const c=net.connect({port,host:'127.0.0.1'});let done=false;const finish=v=>{if(done)return;done=true;c.destroy();resolve(v)};c.setTimeout(750);c.once('connect',()=>finish(true));c.once('error',()=>finish(false));c.once('timeout',()=>finish(false))});
+const free=port=>new Promise(resolve=>{const server=net.createServer();server.once('error',()=>resolve(false));server.listen(port,'0.0.0.0',()=>server.close(()=>resolve(true)))});
+function stop(code=0){if(closing)return;closing=true;for(const c of children)if(c.exitCode===null)c.kill();process.exitCode=code;}
+process.on('SIGINT',()=>stop());process.on('SIGTERM',()=>stop());
+await mkdir(path.join(root,'logs'),{recursive:true});
+const configs=[];
+try{
+ await access(path.join(root,'dist/server/entry.mjs'));
+ if((process.env.ARY_SESSION_SECRET||'').length<32)throw new Error('Configura ARY_SESSION_SECRET antes de arrancar.');
+ for(const k of ['SQL_SERVER','SQL_USER','SQL_PASSWORD','SQL_DATABASE'])if(!process.env[k])throw new Error('Falta '+k+' en .env del portal.');
+ for(const s of services){
+  const dir=directory(s);const config=parseEnv(await readFile(path.join(dir,'.env'),'utf8'));
+  for(const k of ['SQL_SERVER','SQL_USER','SQL_PASSWORD','SQL_DATABASE'])if(!config[k])throw new Error(s.id+': falta '+k+' en su .env local');
+  if(!await free(s.port))throw new Error('Puerto '+s.port+' ocupado. No se iniciarán copias paralelas. Detén manualmente los servicios originales o utiliza npm start con sus URLs.');
+  if(s.id==='auditoria-estacion'){if(!config.UPLOADS_DIR||!path.isAbsolute(config.UPLOADS_DIR))throw new Error('Auditoría requiere UPLOADS_DIR absoluto');await access(config.UPLOADS_DIR);}
+  configs.push({s,dir,config});
+ }
+ if(!await free(Number(process.env.PORT||8788)))throw new Error('Puerto del portal ocupado.');
+ for(const {s,dir,config} of configs){
+  if(closing)break;
+  const inherited=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^(SQL_|SMTP_|ARY_|SSL_|PORT$|HOST$|PUBLIC_APP_URL$|NODE_ENV$|UPLOADS_DIR$|HTTP_PORT$|ADMIN_SETTINGS_PIN$)/.test(k)));
+  const env={...inherited,...config,PORT:String(s.port),HOST:'127.0.0.1',SSL_ENABLED:'0',HTTP_PORT:'0',NODE_ENV:'production',PUBLIC_APP_URL:(process.env.ARY_PUBLIC_ORIGIN||'http://127.0.0.1:8788')+'/modulos/'+s.id};
+  const c=spawn(process.execPath,[s.file],{cwd:dir,env,windowsHide:true,stdio:['ignore','pipe','pipe']});
+  children.push(c);const log=createWriteStream(path.join(root,'logs',s.id+'.log'),{flags:'a'});c.stdout.pipe(log,{end:false});c.stderr.pipe(log,{end:false});c.on('exit',()=>log.end());c.on('error',()=>stop(1));
+  console.log('Iniciando '+s.id+' en '+s.port);
+  let ready=false;for(let i=0;i<50&&!closing;i++){if(c.exitCode!==null)break;if(await listening(s.port)){ready=true;break}await wait(400);}
+  if(!ready)throw new Error(s.id+' no inició. Revisa logs/'+s.id+'.log');
+  c.on('exit',code=>{if(!closing){console.error(s.id+' se detuvo ('+code+')');stop(1);}});
+ }
+ if(!closing){
+  const env={...process.env};for(const s of services)env[s.variable]='http://127.0.0.1:'+s.port;
+  const portal=spawn(process.execPath,['./dist/server/entry.mjs'],{cwd:root,env,windowsHide:true,stdio:'inherit'});children.push(portal);portal.on('error',()=>stop(1));portal.on('exit',code=>stop(code||0));
+  console.log('Sistema ARY: '+(env.ARY_PUBLIC_ORIGIN||'http://127.0.0.1:8788'));
+ }
+}catch(e){console.error(e.message);stop(1)}

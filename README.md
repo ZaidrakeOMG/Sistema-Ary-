@@ -1,25 +1,26 @@
 # Sistema ARY · Astro
-Primera integración funcional en código de los ocho repositorios/rutas originales (seis módulos operativos más frontend y backend del portal).
-No se modifica ningún servicio ni base original. No incluye datos reales, .env, fotos de auditorías ni claves privadas nuevas.
+Primera versión de integración de las ocho ramas originales: portal y backend de autenticación, más seis módulos operativos. Se incluye el código de los cinco servicios de negocio en services/ y las interfaces originales en legacy/ o src/promotores/. No se modifica ninguna rama original ni se crean bases nuevas.
+
+## Instalación independiente (Windows)
+1. Descarga esta rama sistema-astro en una carpeta NUEVA.
+2. Ejecuta INSTALAR.bat (Node 22.12+ o 24). Instala dependencias, ejecuta pruebas unitarias y compila Astro.
+3. Ejecuta CONFIGURAR.bat. Copia localmente los .env de los proyectos originales del Escritorio, con las rutas conocidas, y genera un secreto de sesión. Si falta algún archivo, configura manualmente. No imprime contraseñas ni las envía a GitHub.
+4. Revisa los .env locales. Auditoría requiere UPLOADS_DIR apuntando a las evidencias originales; conserva un respaldo de SQL y de las evidencias. La nueva instalación utiliza los mismos datos reales, así que prueba primero con copias de las bases de datos si están en producción.
+5. Para probar la instalación integrada, detén manualmente los cinco backends originales para liberar sus puertos. No ejecutar originales y copias al mismo tiempo: pueden duplicar procesos y notificaciones.
+6. Ejecuta INICIAR_TODO.bat. Arranca las copias de los backends en loopback (4025,4001,4086,3888,8090) y Astro en 8788. Si algún puerto está ocupado, aborta sin matar procesos ajenos. Logs en logs/.
+7. Abre http://127.0.0.1:8788. El modo inicial es local; configura HTTPS, origen exacto y ARY_SECURE_COOKIE=true antes de exponer la aplicación por LAN o Internet.
+
+## Alternativa: mantener los servicios originales
+No es necesario detenerlos para probar la interfaz nueva. Configura .env del portal con sus URLs reales (por ejemplo HTTPS en auditoría e inventarios); para certificados privados instala una CA confiable o establece NODE_EXTRA_CA_CERTS antes de arrancar. Ejecuta INICIAR.bat. No ejecuta las copias. El navegador usa rutas internas del portal, no iframes.
 
 ## Arquitectura
-Astro SSR + React para promotores, navegación corporativa, sesión HttpOnly de ocho horas, permisos consultados en cada solicitud, administración de permisos/estado/contraseña en SQL Server existente. Conserva las interfaces HTML/JS y las APIs de cada aplicación detrás de rutas /modulos/<id>/; no usa iframes. Es una migración incremental, no una reescritura total de todas las pantallas. El examen es local; los otros cinco módulos consumen servicios existentes por proxy de servidor, con sus bases de datos independientes.
+Astro SSR, React para promotores, navegación y sesión HttpOnly de ocho horas. Los permisos existentes se consultan en SQL Server (ary_portal) en cada solicitud. Administración de permisos/estado/contraseña. Los cinco servicios conservan su lógica y conexiones independientes; el examen es local. Migración incremental: las interfaces HTML/JS conservan su lógica y estilos y comparten navegación ARY.
 
-## Instalación de prueba
-1. Descarga esta rama en una carpeta NUEVA (no reemplaces las originales).
-2. Node 22.12+ o Node 24. Ejecuta npm install y npm test.
-3. Copia .env.example a .env. Rellena SQL_SERVER, SQL_USER, SQL_PASSWORD con los valores locales del Portal ARY (base ary_portal), crea ARY_SESSION_SECRET aleatorio. No subir el .env.
-4. Para prueba SOLO en localhost: ARY_SECURE_COOKIE=false, ARY_PUBLIC_ORIGIN=http://127.0.0.1:8788, HOST=127.0.0.1. En producción usa HTTPS, cookie segura y el origen público exacto. Configura las URLs de los servicios originales; para HTTPS privado, configura CA confiable NODE_EXTRA_CA_CERTS antes de arrancar.
-5. Mantén iniciados los backends originales de revisión (4025), capacitación (4001), promotores (4086), auditoría (3888) e inventarios (8090 según portal original). No hace falta iniciar Vite original, examen original ni backend de autenticación antiguo para esta rama.
-6. npm run build y npm start. Abre http://127.0.0.1:8788 para prueba local. No se debe publicar esta versión sin pruebas de integración, HTTPS y firewall que bloquee accesos directos a las APIs originales.
-
-## Pruebas pendientes en tu servidor
-- Confirmar tabla usuario_roles o usuario_rol (el código original usa ambos nombres; se prioriza plural si existe).
-- Entrar con usuarios existentes y comprobar roles, permisos y bloqueo directo de URLs.
-- Probar capturas, firmas, cargas, descarga Excel/PDF, correos y reportes de cada módulo con datos de prueba.
-- Verificar navegación y enlaces generados en correos (configurar PUBLIC_APP_URL original cuando se migren).
-- Verificar que API de inventarios usa el puerto correcto y que certificados internos son confiables.
-- La administración incluye permisos, activar/desactivar y restablecer contraseña; alta, borrado, registro y bitácora global quedan pendientes.
-- Mantenimientos aparece en portal original pero no se recibió su código.
-- La interfaz legacy conserva sus estilos y lógica; falta rediseñar cada pantalla individualmente y validar flujos. No se ha probado contra la BD privada ni arrancado el sistema aquí.
-- Rotar credenciales y claves ya expuestas en las ramas públicas originales; hacer privado el repositorio y sanear historial si contiene datos reales.
+## Pendientes de validar
+- El código original usa las tablas usuario_rol y usuario_roles; esta versión detecta el nombre y prioriza plural si existen ambas. Validar con usuarios existentes.
+- Probar login, roles y permisos, capturas, firmas, cargas, descargas Excel/PDF, correos, reportes y datos con bases de prueba.
+- Validar endpoints y certificados, especialmente inventarios; actualizar enlaces de notificaciones cuando se haga el cambio definitivo.
+- La administración incluye permisos, activar/desactivar y contraseña. Alta, borrado, registro y bitácora global quedan pendientes.
+- Mantenimientos aparece en el portal anterior pero no se recibió su código.
+- Falta rediseñar las pantallas legacy individualmente. No se ejecutó npm install/build ni se probó contra la BD privada desde ChatGPT.
+- No publicar esta versión sin pruebas, HTTPS y firewall para impedir acceso directo a APIs. Rotar credenciales/claves previamente expuestas y hacer privado el repositorio. No se copiaron datos de auditoría, firmas, bases SQLite ni .env al nuevo árbol.
