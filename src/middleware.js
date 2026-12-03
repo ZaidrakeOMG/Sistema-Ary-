@@ -5,7 +5,7 @@ import { moduleById,canUse,isAdmin,EXAM_PATH } from './lib/modules.mjs';
 export const onRequest=defineMiddleware(async(ctx,next)=>{
  const path=ctx.url.pathname;
  if(process.env.ARY_INTERNAL_HTTP==='true'){
-  let allowed=false;try{allowed=internalRequestAllowed(ctx.request,ctx.clientAddress,process.env.ARY_INTERNAL_BIND);}catch{}
+  let allowed=false;try{allowed=internalRequestAllowed(ctx.request,ctx.clientAddress,process.env.ARY_INTERNAL_BIND,Number(process.env.PORT));}catch{}
   if(!allowed)return new Response('Acceso reservado al nombre sistemaary y a la red local autorizada.',{status:403,headers:{'Cache-Control':'no-store'}});
  }
  if(!['GET','HEAD','OPTIONS'].includes(ctx.request.method)&&!sameOrigin(ctx.request))return new Response('Origen no autorizado. Abre Sistema ARY desde la direccion configurada en ARY_PUBLIC_ORIGIN.',{status:403});

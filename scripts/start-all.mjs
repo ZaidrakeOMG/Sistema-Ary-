@@ -11,7 +11,7 @@ import {internalMode,applyInternalMode} from './internal-mode.mjs';
 const children=[];let closing=false;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const listening=(port)=>new Promise(resolve=>{const c=net.connect({port,host:'127.0.0.1'});let done=false;const finish=v=>{if(done)return;done=true;c.destroy();resolve(v)};c.setTimeout(750);c.once('connect',()=>finish(true));c.once('error',()=>finish(false));c.once('timeout',()=>finish(false))});
-const free=port=>new Promise(resolve=>{const server=net.createServer();server.once('error',()=>resolve(false));server.listen(port,'0.0.0.0',()=>server.close(()=>resolve(true)))});
+const free=(port,host='0.0.0.0')=>new Promise(resolve=>{const server=net.createServer();server.once('error',()=>resolve(false));server.listen(port,host,()=>server.close(()=>resolve(true)))});
 function stop(code=0){if(closing)return;closing=true;for(const c of children)if(c.exitCode===null)c.kill();process.exitCode=code;}
 process.on('SIGINT',()=>stop());process.on('SIGTERM',()=>stop());
 await mkdir(path.join(root,'logs'),{recursive:true});
@@ -35,7 +35,7 @@ try{
   if(s.id==='auditoria-estacion'){if(!config.UPLOADS_DIR||!path.isAbsolute(config.UPLOADS_DIR))throw new Error('Auditoría requiere UPLOADS_DIR absoluto');await access(config.UPLOADS_DIR);}
   configs.push({s,dir,config});
  }
- if(!await free(Number(process.env.PORT||8788)))throw new Error('Puerto del portal ocupado.');
+ if(!await free(Number(process.env.PORT||8788),internal?.bind||'0.0.0.0'))throw new Error('Puerto del portal '+(process.env.PORT||8788)+' no disponible. '+(internal?'Elige otro puerto alto con INICIAR_INTERNO_ARY.bat IP_LOCAL PUERTO.':'Revisa el servicio que lo utiliza.'));
  console.log('Verificando las seis conexiones SQL y sus tablas (solo lectura)...');
  const results=await Promise.all([checkDatabase('portal',process.env).then(r=>({apartado:'portal',...r})),...configs.map(async ({s,config})=>({apartado:s.id,...await checkDatabase(s.id,config)}))]);
  console.table(results);
