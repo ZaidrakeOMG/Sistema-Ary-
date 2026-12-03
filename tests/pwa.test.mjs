@@ -1,0 +1,6 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url));
+test('Sistema ARY manifest standalone uses same origin and real PNG sizes',()=>{const m=JSON.parse(read('public/ary.webmanifest'));assert.equal(m.name,'Sistema ARY');assert.equal(m.display,'standalone');assert.equal(m.id,'/');assert.equal(m.start_url,'/');assert.equal(m.scope,'/');for(const size of [192,512]){const i=m.icons.find(x=>x.sizes===size+'x'+size);assert.ok(i);const b=read('public'+i.src);assert.equal(b.readUInt32BE(16),size);assert.equal(b.readUInt32BE(20),size);}});
+test('installation available on login and authenticated shell without offline cache',()=>{for(const p of ['src/pages/login.astro','src/layouts/Shell.astro']){const s=read(p).toString();assert.ok(s.includes('rel="manifest" href="/ary.webmanifest"'));assert.ok(s.includes('data-ary-install'));}const middleware=read('src/middleware.js').toString();assert.ok(middleware.includes("'/ary.webmanifest'"));const js=read('public/ary-install.js').toString();assert.ok(js.includes('beforeinstallprompt'));assert.ok(js.includes('isSecureContext'));assert.ok(!js.includes('serviceWorker'));});

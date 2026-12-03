@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "Sistema ARY",
+  "short_name": "Sistema ARY",
+  "description": "Plataforma corporativa interna de Grupo ARY",
+  "lang": "es-MX",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2c051d",
+  "icons": [
+    {
+      "src": "/ary-app-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/ary-app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/ary-logo.png",
+      "sizes": "1500x1500",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
