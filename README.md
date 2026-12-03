@@ -106,3 +106,6 @@ El botón envía el formulario por POST nativo a /api/login, incluso si JavaScri
 
 ## v0.2.26: autenticación con confirmación de sesión y errores visibles
 El login conserva el POST HTML nativo como respaldo, pero ahora muestra progreso, errores HTTP, fallo de red y tiempo máximo de 20 segundos al usar JavaScript. Después de aceptar credenciales comprueba la cookie de sesión mediante GET /api/login?session=1 antes de abrir el portal. El formulario nativo también comprueba la sesión antes de redirigir. Se conservan BCrypt, el origen exacto, el límite de intentos y las cookies seguras en HTTPS. No hay migraciones SQL ni cambios de usuarios. Detener el servidor, descargar la rama sistema-astro, ejecutar npm test y npm run build, y volver a arrancar mediante INICIAR_TODO.bat. No regenerar el certificado existente. Verificar la versión 0.2.26 en /api/login.
+
+## v0.2.27: reparación de clics del portal
+El atributo data-ary-theme-choice del elemento html coincidía con el selector del controlador de apariencia y cancelaba los clics normales mediante preventDefault. Se restringen los selectores a botones de apariencia y se cambia la versión del recurso en login, Shell y módulos heredados. La prueba de regresión reproduce la jerarquía DOM y verifica que formularios, enlaces, inputs y botones normales no sean cancelados. Sin cambios SQL ni de credenciales.
