@@ -1,4 +1,4 @@
-import {access,mkdir,writeFile,readFile} from 'node:fs/promises';
+import {access,mkdir,writeFile} from 'node:fs/promises';
 import {networkInterfaces} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
@@ -23,6 +23,8 @@ try{
    if(!await loadLocalTls())throw Error('No se activo HTTPS.');
   }
  }
+ await mkdir(dir,{recursive:true,mode:0o700});
+  if(process.platform==='win32')run('powershell.exe',['-NoProfile','-NonInteractive','-Command',"$ErrorActionPreference='Stop';$p=Join-Path (Get-Location) '.ary-local';$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;& icacls.exe $p '/inheritance:r' '/grant:r' ('*'+$sid+':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null;if($LASTEXITCODE -ne 0){exit 1}"]);
  if(await exists(path.join(dir,'meeting.json'))){
   if(!await loadMeeting())throw Error('La sala existente no es valida. Usa CONFIGURAR_REUNION_ARY.bat para corregirla.');
   console.log('Sala Meet existente conservada.');
@@ -32,7 +34,7 @@ try{
   if(!data||Object.keys(raw).some(k=>raw[k]!==data[k]))throw Error('La configuracion privada de la reunion no es valida.');
   await mkdir(dir,{recursive:true,mode:0o700});
   // Windows mode bits are not ACLs. Restrict this directory even with existing corporate TLS.
-  if(process.platform==='win32')run('powershell.exe',['-NoProfile','-NonInteractive','-Command',"$ErrorActionPreference='Stop';$p=Join-Path (Get-Location) '.ary-local';$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;& icacls.exe $p '/inheritance:r' '/grant:r' ('*'+$sid+':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null;if($LASTEXITCODE -ne 0){exit 1}"]);
+
   await writeFile(path.join(dir,'meeting.json'),JSON.stringify(data,null,2),{mode:0o600,flag:'wx'});
   console.log('Sala privada configurada.');
  }else{
