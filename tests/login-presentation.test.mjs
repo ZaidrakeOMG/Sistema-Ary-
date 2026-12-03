@@ -9,7 +9,7 @@ test('login is a native POST even with JavaScript unavailable or autofill valida
  assert.match(page,/<form id="ary-login" method="post" action="\/api\/login" enctype="application\/x-www-form-urlencoded" novalidate>/);
  assert.match(page,/<button[^>]*id="ary-login-submit" type="submit" form="ary-login"/);
  assert.match(page,/<input name="email" type="email"/);assert.match(page,/<input name="password" type="password"/);
- assert.ok(!page.includes('preventDefault'));assert.ok(!page.includes("fetch('/api/login'"));assert.ok(page.includes('role="alert"'));
- const api=read('src/pages/api/login.js');assert.ok(api.includes('request.formData()'));assert.ok(api.includes("redirect('/',303)"));assert.ok(api.includes("redirect('/login?error='+code,303)"));assert.ok(api.includes('sameOrigin(request)'));
+ assert.ok(!page.includes('preventDefault'));assert.ok(page.includes('role="alert"'));assert.ok(page.includes('src="/ary-login.js?v=0.2.26"'));assert.ok(page.includes('ary-login-status'));assert.ok(page.includes('await session(Astro.cookies)'));
+ const api=read('src/pages/api/login.js');assert.ok(api.includes('request.formData()'));assert.ok(api.includes("redirect('/login?check=1',303)"));assert.ok(api.includes('authenticated:Boolean(await session(cookies))'));assert.ok(api.includes("redirect('/login?error='+code,303)"));assert.ok(api.includes('sameOrigin(request)'));
  assert.ok(read('src/middleware.js').includes('!sameOrigin(ctx.request)'));
 });

@@ -5,10 +5,11 @@ import {validOrigin} from './origin.mjs';
 import { isAdmin } from './modules.mjs';
 let connection;
 let roleTable;
+const bool=(v,d=false)=>v==null||v===''?d:['true','1','yes','on','y'].includes(String(v).trim().toLowerCase());
 const env = key => process.env[key];
 export async function db(){
  if(!connection){
-  const config={server:env('SQL_SERVER'),port:Number(env('SQL_PORT')||1433),database:env('ARY_AUTH_DATABASE')||'ARY_SISTEMA',user:env('SQL_USER'),password:env('SQL_PASSWORD'),options:{encrypt:env('SQL_ENCRYPT')==='true',trustServerCertificate:env('SQL_TRUST_CERT')==='true'},pool:{min:0,max:10,idleTimeoutMillis:30000}};
+  const config={server:env('SQL_SERVER'),port:Number(env('SQL_PORT')||1433),database:env('ARY_AUTH_DATABASE')||'ARY_SISTEMA',user:env('SQL_USER'),password:env('SQL_PASSWORD'),options:{encrypt:bool(env('SQL_ENCRYPT')),trustServerCertificate:bool(env('SQL_TRUST_CERT'))},connectionTimeout:8000,requestTimeout:8000,pool:{min:0,max:10,idleTimeoutMillis:30000}};
   if(!config.server||!config.user||!config.password)throw new Error('Configuración SQL incompleta');
   connection=new sql.ConnectionPool(config).connect().catch(e=>{connection=undefined;throw e;});
  }

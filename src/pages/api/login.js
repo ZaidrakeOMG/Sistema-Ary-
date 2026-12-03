@@ -1,14 +1,16 @@
-import {login,setSession,sameOrigin} from '../../lib/auth.mjs';
+import {login,setSession,sameOrigin,session} from '../../lib/auth.mjs';
 import pkg from '../../../package.json';
 import {EXAM_PATH} from '../../lib/modules.mjs';
 const attempts=new Map();
 const headers={'Cache-Control':'no-store','X-ARY-Login-Version':'3'};
-export function GET(){return Response.json({service:'ARY Login',version:3,release:pkg.version,examen:EXAM_PATH},{headers});}
+export async function GET({url,cookies}){
+ if(url.searchParams.get('session')==='1')return Response.json({authenticated:Boolean(await session(cookies))},{headers});
+ return Response.json({service:'ARY Login',version:3,release:pkg.version,examen:EXAM_PATH},{headers});}
 export async function POST({request,cookies,redirect}){
  const json=(request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()==='application/json';
  const fail=(code,msg,status)=>json?Response.json({error:msg,code},{status,headers}):redirect('/login?error='+code,303);
  // Defense in depth; JSON requests still require the configured trusted Origin.
- if(!sameOrigin(request))return Response.json({error:'Origen no autorizado. Usa la direccion configurada de Sistema ARY.'},{status:403,headers});
+ if(!sameOrigin(request))return fail('origen','Origen no autorizado. Usa la dirección configurada de Sistema ARY.',403);
  const length=Number(request.headers.get('content-length')||0);
  if(length>8192)return fail('datos','Solicitud demasiado grande.',413);
  let email,pass;
@@ -19,6 +21,6 @@ export async function POST({request,cookies,redirect}){
  if(prev.count>=8)return fail('limite','Demasiados intentos. Intenta más tarde.',429);
  prev.count++;attempts.set(key,prev);
  try{const u=await login(email,pass);if(!u)return fail('datos','Correo o contraseña incorrectos, o cuenta inactiva.',401);
- attempts.delete(key);setSession(cookies,u);return json?Response.json({ok:true,redirect:'/'},{headers}):redirect('/',303);
+ attempts.delete(key);setSession(cookies,u);return json?Response.json({ok:true,redirect:'/'},{headers}):redirect('/login?check=1',303);
  }catch(e){console.error('Login SQL:',e.message);return fail('servicio','No se pudo conectar al servicio de autenticación.',503);}
 }

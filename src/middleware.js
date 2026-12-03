@@ -8,8 +8,16 @@ export const onRequest=defineMiddleware(async(ctx,next)=>{
   let allowed=false;try{allowed=internalRequestAllowed(ctx.request,ctx.clientAddress,process.env.ARY_INTERNAL_BIND,Number(process.env.PORT));}catch{}
   if(!allowed)return new Response('Acceso reservado al nombre sistemaary y a la red local autorizada.',{status:403,headers:{'Cache-Control':'no-store'}});
  }
- if(!['GET','HEAD','OPTIONS'].includes(ctx.request.method)&&!sameOrigin(ctx.request))return new Response('Origen no autorizado. Abre Sistema ARY desde la direccion configurada en ARY_PUBLIC_ORIGIN.',{status:403});
- if(path.startsWith('/_astro/')||path==='/ary-logo.png'||path==='/ary-shell.css'||path==='/ary.css'||path==='/ary-theme.css'||path==='/ary-theme.js'||(['GET','HEAD'].includes(ctx.request.method)&&['/ary.webmanifest','/ary-install.js','/ary-install.css','/ary-app-192.png','/ary-app-512.png'].includes(path)))return next();
+ if(!['GET','HEAD','OPTIONS'].includes(ctx.request.method)&&!sameOrigin(ctx.request)){
+  if(path==='/api/login'&&ctx.request.method==='POST'){
+   const json=(ctx.request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()==='application/json';
+   if(json)return Response.json({error:'Origen no autorizado. Usa la dirección configurada de Sistema ARY.',code:'origen'},{status:403,headers:{'Cache-Control':'no-store'}});
+   // Preserve the 403 security rejection even for the non-JavaScript fallback.
+   return new Response('Origen no autorizado. Abre Sistema ARY desde la direccion configurada en ARY_PUBLIC_ORIGIN.',{status:403,headers:{'Cache-Control':'no-store','Content-Type':'text/plain; charset=utf-8'}});
+  }
+  return new Response('Origen no autorizado. Abre Sistema ARY desde la direccion configurada en ARY_PUBLIC_ORIGIN.',{status:403});
+ }
+ if(path.startsWith('/_astro/')||path==='/ary-logo.png'||path==='/ary-shell.css'||path==='/ary.css'||path==='/ary-theme.css'||path==='/ary-theme.js'||path==='/ary-login.js'||(['GET','HEAD'].includes(ctx.request.method)&&['/ary.webmanifest','/ary-install.js','/ary-install.css','/ary-app-192.png','/ary-app-512.png'].includes(path)))return next();
  if(path==='/login'||path==='/api/login'||path==='/registro'||path==='/api/registro'){const r=await next();r.headers.set('Cache-Control','no-store');return r;}
  const user=await session(ctx.cookies);ctx.locals.user=user;
  if(!user){if(path.startsWith('/api/')||/\/api\//.test(path))return new Response(JSON.stringify({error:'Sesión requerida'}),{status:401,headers:{'Content-Type':'application/json'}});return ctx.redirect('/login');}
