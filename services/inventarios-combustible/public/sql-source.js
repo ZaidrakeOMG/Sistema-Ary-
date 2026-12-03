@@ -31,8 +31,8 @@
     const url = typeof input === 'string' ? input : ''
     const prefix = '/modulos/inventarios-combustible'
     const apiPath = url.startsWith(prefix + '/') ? url.slice(prefix.length) : url
-    const isApi = apiPath.startsWith('/api/')
-    const isSqlConfig = apiPath.startsWith('/api/sql-servidores')
+    const isApi = apiPath.startsWith('/' + 'api/')
+    const isSqlConfig = apiPath.startsWith('/' + 'api/sql-servidores')
 
     if (!isApi || isSqlConfig) {
       return nativeFetch(input, init)

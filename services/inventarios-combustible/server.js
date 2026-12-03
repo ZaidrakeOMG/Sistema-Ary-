@@ -80,6 +80,12 @@ const REMOTE_SQL_PASSWORD = process.env.REMOTE_SQL_PASSWORD || process.env.SQL_P
 const REMOTE_SQL_DATABASE = process.env.REMOTE_SQL_DATABASE || process.env.SQL_DATABASE || ''
 const REMOTE_SQL_CONNECTION_TIMEOUT = Number.parseInt(process.env.REMOTE_SQL_CONNECTION_TIMEOUT, 10) || 5000
 const POLARIS_DATABASE = process.env.POLARIS_DATABASE || 'Polaris'
+// Inventory writes must never target the portal, Polaris or SQL system databases.
+const INVENTORY_DATABASES = new Set([process.env.SQL_DATABASE, REMOTE_SQL_DATABASE, ...(process.env.ARY_INVENTARIOS_REMOTE_DATABASES || '').split(',')].filter(Boolean).map(x => x.trim().toLowerCase()))
+function inventoryDatabaseAllowed(name) {
+  const value = String(name || '').trim().toLowerCase()
+  return Boolean(value && INVENTORY_DATABASES.has(value) && !['master','model','msdb','tempdb','ary_sistema','ary_portal',POLARIS_DATABASE.toLowerCase()].includes(value))
+}
 
 function sqlTargetFromRequest(req) {
   return {
@@ -273,6 +279,7 @@ async function getPool(req) {
         throw new Error('No se seleccionó una base de datos para el servidor remoto')
       }
 
+      if (!inventoryDatabaseAllowed(database)) throw new Error('Base remota de inventarios no autorizada')
       const p = await getRemotePool(target.server, database)
       console.log(`SQL remoto conectado: ${target.server} / ${database}`)
       return p
@@ -391,7 +398,7 @@ app.get('/api/sql-servidores/bases', async (req, res) => {
     res.json({
       ok: true,
       server,
-      databases: result.recordset.map(row => row.name),
+      databases: result.recordset.map(row => row.name).filter(inventoryDatabaseAllowed),
       preferred_database: REMOTE_SQL_DATABASE || ''
     })
   } catch (error) {
