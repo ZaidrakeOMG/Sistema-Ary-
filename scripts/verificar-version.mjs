@@ -1,9 +1,12 @@
 import {readFile} from 'node:fs/promises';
 import {EXAM_PATH} from '../src/lib/modules.mjs';
+import {loadLocalTls} from './local-tls.mjs';
+import https from 'node:https';
 try{
  const expected=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version;
- const base=new URL(process.env.ARY_PUBLIC_ORIGIN);
- const r=await fetch(new URL('/api/login',base),{cache:'no-store',signal:AbortSignal.timeout(10000),redirect:'manual'});
+ const tls=await loadLocalTls();const base=new URL(tls?.origin||process.env.ARY_PUBLIC_ORIGIN);
+ const endpoint=new URL('/api/login',base);const localCA=tls?.localTrust?await readFile(tls.certPath):undefined;
+ const r=tls?.localTrust?await new Promise((resolve,reject)=>{const req=https.get(endpoint,{ca:localCA,signal:AbortSignal.timeout(10000),headers:{'Cache-Control':'no-store'}},res=>{let text='';res.setEncoding('utf8');res.on('data',c=>text+=c);res.on('end',()=>resolve({ok:res.statusCode===200,json:async()=>JSON.parse(text)}));});req.on('error',reject);}):await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(10000),redirect:'manual'});
  const data=await r.json();
  console.log('Version local: '+expected);
  console.log('Version del servidor: '+(data.release||'anterior / sin identificador'));
