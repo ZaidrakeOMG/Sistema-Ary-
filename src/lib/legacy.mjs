@@ -1,4 +1,5 @@
 import {modulePath,modules,canUse,isAdmin} from './modules.mjs';
+import {iconSvg,iconForModule} from './icons.mjs';
 const rootPattern = /(["'`])\/(?!\/)(?=(?:api(?:[/?]|["'`])|uploads\/|imagenes\/|submit\b|(?:index|abitacora|bitacora|apendientes|pendientesjg|aprobar|ajustes|detalle|reportes|pipas|costos|ayuda)\.html\b|(?:pendientesjg|pendientes|aprobar|ajustes|detalle|bitacora|reportes)(?:[/?]|["'`])|[\w.-]+\.(?:js|css|mp3|png|jpg|ico)\b))/gi;
 export function rewriteSource(s,id){
  const prefix=modulePath(id).slice(0,-1);
@@ -17,16 +18,19 @@ export function rewritePayload(value,id){
  return value;
 }
 export const escapeHtml=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+export function renderModuleBar(m,user){
+ const menu=modules.filter(x=>canUse(user,x)).map(x=>'<a href="'+modulePath(x.id)+'"'+(x.id===m.id?' aria-current="page"':'')+'>'+iconSvg(iconForModule(x.id))+escapeHtml(x.name)+'</a>').join('')+'<a href="/colaboracion">'+iconSvg('chat')+'Contactos y mensajes</a><a href="/pdf">'+iconSvg('tools')+'Herramientas PDF</a>'+(isAdmin(user)?'<a href="/admin">'+iconSvg('audit')+'Usuarios y permisos</a>':'');
+ const profile='<a class="ary-profile-link" href="/perfil">'+(user?.foto?'<img class="ary-profile-photo" src="/api/foto/'+Number(user.id)+'" alt="">':iconSvg('user'))+'<span>Mi perfil</span></a>';
+ return '<nav id="ary-module-bar" aria-label="Sistema ARY"><a href="/"><img src="/ary-logo.png" alt="ARY"> <span>Centro de aplicaciones</span></a><strong>'+iconSvg(iconForModule(m.id))+escapeHtml(m.name)+'</strong><details class="ary-module-menu"><summary>'+iconSvg('menu')+'<span>Aplicaciones</span>'+iconSvg('chevron')+'</summary><div>'+menu+'</div></details>'+profile+'<button class="ary-theme-toggle" type="button" data-ary-theme-toggle aria-label="Cambiar apariencia" title="Cambiar apariencia">'+iconSvg('moon')+'</button><a class="ary-chat-module" href="/colaboracion" aria-label="Mensajes" title="Mensajes">'+iconSvg('chat')+'</a><form action="/api/logout" method="post"><button type="submit">'+iconSvg('logout')+'<span>Cerrar sesión</span></button></form></nav>';
+}
 export function renderLegacy(html,m,user){
  const base=modulePath(m.id);
- const menu=modules.filter(x=>canUse(user,x)).map(x=>'<a href="'+modulePath(x.id)+'">'+escapeHtml(x.name)+'</a>').join('')+'<a href="/colaboracion">Contactos y mensajes</a><a href="/pdf">Herramientas PDF</a>'+(isAdmin(user)?'<a href="/admin">Usuarios y permisos</a>':'');
- const profile='<a class="ary-profile-link" href="/perfil">'+(user?.foto?'<img class="ary-profile-photo" src="/api/foto/'+Number(user.id)+'" alt="">':'')+'Mi perfil</a>';
- const bar='<nav id="ary-module-bar" aria-label="Sistema ARY"><a href="/"><img src="/ary-logo.png" alt="ARY"> <span>Centro de aplicaciones</span></a><strong>'+escapeHtml(m.name)+'</strong><details class="ary-module-menu"><summary>Aplicaciones ▾</summary><div>'+menu+'</div></details>'+profile+'<a class="ary-chat-module" href="/colaboracion" aria-label="Mensajes" title="Mensajes">✉</a><form action="/api/logout" method="post"><button type="submit">Cerrar sesión</button></form></nav>';
+ const bar=renderModuleBar(m,user);
  const wrapped=['inventarios-combustible','auditoria-estacion','examen'].includes(m.id);
  const resize='<script>(()=>{const bar=document.getElementById("ary-module-bar");if(!bar)return;const sync=()=>document.documentElement.style.setProperty("--ary-bar-height",bar.offsetHeight+"px");sync();if(window.ResizeObserver)new ResizeObserver(sync).observe(bar);window.addEventListener("resize",sync);})();</script>';
  let result=rewriteSource(html,m.id);
  result=result.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+'<base href="'+base+'">');
- result=result.replace(/<\/head>/i,'<link rel="stylesheet" href="/ary-shell.css"></head>');
+ result=result.replace(/<\/head>/i,'<link rel="stylesheet" href="/ary-shell.css"><link rel="stylesheet" href="/ary-theme.css"><script src="/ary-theme.js"></script></head>');
  result=result.replace(/<body(?:\s[^>]*)?>/i,tag=>tag.replace(/>$/,' data-ary-module="'+escapeHtml(m.id)+'">')+bar+resize+(wrapped?'<div id="ary-legacy-content">':''));
  if(wrapped)result=result.replace(/<\/body>/i,'</div></body>');
  if(user)result=result.replace(/<\/body>/i,'<script src="/ary-chat-notify.js" defer></script></body>');

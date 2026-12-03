@@ -13,3 +13,8 @@ dist/
 logs/
 
 data/chat-files/
+
+# Local TLS identity, certificates and machine-specific config
+.ary-local/
+*.cer
+*.crt

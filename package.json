@@ -1,13 +1,13 @@
 {
   "name": "sistema-ary",
-  "version": "0.2.14",
+  "version": "0.2.16",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "astro dev --host 127.0.0.1 --port 8788",
     "build": "astro build",
     "start": "node --env-file=.env scripts/start-all.mjs",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test tests/*.test.mjs services/inventarios-combustible/tests/*.test.js",
     "configurar": "node scripts/configure.mjs",
     "start:all": "node --env-file=.env scripts/start-all.mjs",
     "crear-bd": "node --env-file=.env scripts/crear-bd.mjs --importar",

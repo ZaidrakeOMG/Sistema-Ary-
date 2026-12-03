@@ -26,8 +26,10 @@ export async function ALL({params,request,url,redirect,locals}){
  if(!['http:','https:'].includes(upstream.protocol))return new Response('Configuración inválida',{status:500});
  upstream.pathname='/'+route;upstream.search=url.search;
  const headers=new Headers();for(const k of ['content-type','accept','x-admin-pin','x-settings-pin','x-pin','range','if-none-match']){const v=request.headers.get(k);if(v)headers.set(k,v);}
+ // SQL selection is only forwarded to the authenticated inventory module.
+ if(m.id==='inventarios-combustible')for(const k of ['x-sql-server','x-sql-database']){const v=request.headers.get(k);if(v){if(v.length>128)return new Response('Selección SQL inválida',{status:400});headers.set(k,v);}}
  try{
-  const opts={method:request.method,headers,redirect:'manual',signal:AbortSignal.timeout(['GET','HEAD'].includes(request.method)?40000:120000)};
+  const opts={method:request.method,headers,redirect:'manual',signal:AbortSignal.timeout(m.id==='inventarios-combustible'?150000:(['GET','HEAD'].includes(request.method)?40000:120000))};
   if(!['GET','HEAD'].includes(request.method)){opts.body=await request.arrayBuffer();if(opts.body.byteLength>30*1024*1024)return new Response('Archivo demasiado grande',{status:413});}
   const response=await fetch(upstream,opts);
   const out=new Headers();for(const k of ['content-type','content-disposition','accept-ranges','content-range']){const v=response.headers.get(k);if(v)out.set(k,v);}

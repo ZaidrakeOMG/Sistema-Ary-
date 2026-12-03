@@ -1,4 +1,28 @@
-const LOGO_SRC = '/imagenes/Ary%20Logo%20A%20%281%29.png'
+function agrandarFechaCostos() {
+  if (document.querySelector('#costosFechaGrandeStyle')) return
+
+  const css = document.createElement('style')
+  css.id = 'costosFechaGrandeStyle'
+  css.textContent = `
+    .station-header small,
+    .station-title small,
+    .card-title small,
+    .station-card small {
+      opacity: .95 !important;
+      font-size: 18px !important;
+      font-weight: 900 !important;
+      letter-spacing: .02em !important;
+    }
+  `
+
+  document.head.appendChild(css)
+}
+
+agrandarFechaCostos()
+
+console.log('costos.js v11 encabezado GRUPO ARY GASOLINERAS, reporte grande y PDF vertical')
+
+const LOGO_SRC = '/imagenes/logo-ary.jpeg'
 
 const PRODUCTOS = ['MAGNA', 'PREMIUM', 'DIESEL']
 const PRODUCTO_LABEL = {
@@ -9,10 +33,11 @@ const PRODUCTO_LABEL = {
 const ORDEN_ESTACIONES = ['ARY III', 'ARY IV', 'ARY VI', '__SEPARADOR_1__', 'ARY I', 'APACHE', '__SEPARADOR_2__', 'ARY II', 'ARY V']
 const VARIACION_MINIMA_CU = 0.005
 const VARIACION_MINIMA_INV = 1
-const VARIACION_CU_GRANDE = 0.05
+const VARIACION_CU_GRANDE = 0.01
 const VARIACION_CU_MAXIMA_NORMAL = 1
 const VARIACION_INV_GRANDE_LITROS = 5000
 const VARIACION_INV_GRANDE_PORCENTAJE = 20
+const DIAS_BUSQUEDA_CU = 120
 
 const state = {
   fecha: '',
@@ -52,14 +77,48 @@ function fechaMasDiasISO(fechaISO, dias) {
   return `${año}-${mes}-${dia}`
 }
 
+function esJueves(fechaISO) {
+  return fechaLocal(fechaISO).getDay() === 4
+}
+
+function fechaComparacionCUISO(fechaISO) {
+  return esJueves(fechaISO) ? fechaMasDiasISO(fechaISO, -7) : ''
+}
+
+function fechasRangoISO(desdeISO, hastaISO) {
+  const desde = fechaLocal(desdeISO)
+  const hasta = fechaLocal(hastaISO)
+
+  if (desde > hasta) return []
+
+  const fechas = []
+  const cursor = new Date(desde.getFullYear(), desde.getMonth(), desde.getDate())
+
+  while (cursor <= hasta) {
+    const año = cursor.getFullYear()
+    const mes = String(cursor.getMonth() + 1).padStart(2, '0')
+    const dia = String(cursor.getDate()).padStart(2, '0')
+    fechas.push(`${año}-${mes}-${dia}`)
+    cursor.setDate(cursor.getDate() + 1)
+  }
+
+  return fechas
+}
+
 function fechaLarga(fechaISO) {
   const fecha = fechaLocal(fechaISO)
-  return new Intl.DateTimeFormat('es-MX', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric'
-  }).format(fecha)
+
+  const dias = [
+    'Domingo', 'Lunes', 'Martes', 'Miércoles',
+    'Jueves', 'Viernes', 'Sábado'
+  ]
+
+  const meses = [
+    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+  ]
+
+  return `${dias[fecha.getDay()]} ${fecha.getDate()} de ${meses[fecha.getMonth()]} de ${fecha.getFullYear()}`
 }
 
 function fechaBonita(fechaISO) {
@@ -143,7 +202,10 @@ function claseEstacion(nombre, idEstacion) {
 function numberValue(value) {
   if (value === null || value === undefined || value === '') return 0
 
-  let limpio = String(value).trim().replace(/\s+/g, '')
+  let limpio = String(value)
+    .trim()
+    .replace(/\s+/g, '')
+
   if (!limpio) return 0
 
   limpio = limpio.replace(/[^0-9.,-]/g, '')
@@ -170,7 +232,9 @@ function numberValue(value) {
       limpio = limpio.replace(',', '.')
     }
   } else if (tienePunto && !tieneComa) {
-    if (/^\d{1,3}(\.\d{3})+$/.test(limpio)) {
+    const puntos = (limpio.match(/\./g) || []).length
+
+    if (puntos > 1) {
       limpio = limpio.replace(/\./g, '')
     }
   }
@@ -179,6 +243,12 @@ function numberValue(value) {
 
   const n = Number(limpio)
   return Number.isFinite(n) ? n : 0
+}
+
+function redondearDecimal(valor, decimales = 2) {
+  const n = numberValue(valor)
+  const factor = 10 ** Number(decimales || 0)
+  return Math.round((n + Number.EPSILON) * factor) / factor
 }
 
 function formatoNumero(n, decimales = 0) {
@@ -237,32 +307,466 @@ function notify(message) {
   window.__toastCostosTimer = setTimeout(() => toast.classList.remove('show'), 2600)
 }
 
-async function fetchJson(url, options) {
-  const response = await fetch(url, { ...options, signal: options?.signal || AbortSignal.timeout(45000) })
+async function fetchJson(url, options = {}) {
+  const { timeoutMs = 120000, ...fetchOptions } = options
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
 
-  if (!response.ok) {
-    let mensaje = 'No se pudo cargar la información'
+  try {
+    const response = await fetch(urlNoCacheCostos(url), {
+      ...fetchOptions,
+      cache: 'no-store',
+      signal: controller.signal,
+      headers: {
+        'Cache-Control': 'no-cache',
+        ...(fetchOptions.headers || {})
+      }
+    })
 
-    try {
-      const error = await response.json()
-      mensaje = error.message || error.error || mensaje
-    } catch (_) {
-      const texto = await response.text()
-      mensaje = texto || mensaje
+    if (!response.ok) {
+      let mensaje = 'No se pudo cargar la información'
+
+      try {
+        const error = await response.json()
+        mensaje = error.message || mensaje
+      } catch (_) {
+        const texto = await response.text()
+        mensaje = texto || mensaje
+      }
+
+      throw new Error(mensaje)
     }
 
-    throw new Error(mensaje)
-  }
+    return response.json()
+  } catch (error) {
+    if (error && error.name === 'AbortError') {
+      throw new Error('Tiempo agotado al cargar la información')
+    }
 
-  return response.json()
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+
+function urlNoCacheCostos(url) {
+  const separador = String(url).includes('?') ? '&' : '?'
+  return `${url}${separador}_=${Date.now()}`
 }
 
 function normalizarRespuestaLista(respuesta) {
   if (Array.isArray(respuesta)) return respuesta
+  if (respuesta && Array.isArray(respuesta.registros)) return respuesta.registros
   if (respuesta && Array.isArray(respuesta.data)) return respuesta.data
+  if (respuesta && respuesta.data && Array.isArray(respuesta.data.registros)) return respuesta.data.registros
   if (respuesta && Array.isArray(respuesta.recordset)) return respuesta.recordset
   if (respuesta && Array.isArray(respuesta.rows)) return respuesta.rows
+  if (respuesta && Array.isArray(respuesta.resultado)) return respuesta.resultado
   return []
+}
+
+function totalDetalleNumero(items, campo) {
+  if (!Array.isArray(items)) return 0
+
+  return items.reduce((total, item) => total + numberValue(item?.[campo]), 0)
+}
+
+function totalImporteInventario(row) {
+  const totalDetalle = totalDetalleNumero(row?.precios, 'importe')
+
+  if (totalDetalle > 0) return totalDetalle
+
+  return numberValue(row?.entrada_compra_real)
+}
+
+function totalLitrosCompraInventario(row) {
+  const totalDetalle = totalDetalleNumero(row?.compras, 'litros')
+
+  if (totalDetalle > 0) return totalDetalle
+
+  return numberValue(row?.litros_compra)
+}
+
+function totalLitrosPrecioInventario(row) {
+  const totalSubLitros = totalDetalleNumero(row?.sub_litros_compra, 'litros')
+
+  if (totalSubLitros > 0) return totalSubLitros
+
+  return totalLitrosCompraInventario(row)
+}
+
+function precioRealDesdeInventario(row) {
+  const importe = totalImporteInventario(row)
+  const litrosPrecio = totalLitrosPrecioInventario(row)
+
+  if (importe > 0 && litrosPrecio > 0) return importe / litrosPrecio
+
+  if (numberValue(row?.precio_por_litro) > 0) return numberValue(row.precio_por_litro)
+  if (numberValue(row?.precio_unitario) > 0) return numberValue(row.precio_unitario)
+  if (numberValue(row?.precio_unitario_real) > 0) return numberValue(row.precio_unitario_real)
+  if (numberValue(row?.precio_por_litro_real) > 0) return numberValue(row.precio_por_litro_real)
+
+  return 0
+}
+
+function normalizarFilaInventario(row) {
+  const precioUnitario = precioRealDesdeInventario(row)
+  const entradaReal = totalImporteInventario(row)
+  const litrosCompra = totalLitrosCompraInventario(row)
+  const costoPromedio = numberValue(row.costo_promedio) > 0
+    ? numberValue(row.costo_promedio)
+    : 0
+
+  return {
+    ...row,
+    id_estacion: row.id_estacion,
+    estacion: row.estacion ?? row.nombre_estacion,
+    id_producto: row.id_producto,
+    producto: row.producto ?? row.nombre_producto,
+    litros_compra: litrosCompra,
+    venta: Math.floor(numberValue(row.venta)),
+    inventario_final: numberValue(row.inventario_tabla) > 0 ? numberValue(row.inventario_tabla) : numberValue(row.inventario_mostrado) > 0 ? numberValue(row.inventario_mostrado) : numberValue(row.inventario_final),
+    inventario_tabla: numberValue(row.inventario_tabla),
+    inventario_mostrado: numberValue(row.inventario_mostrado),
+    precio_unitario_real: precioUnitario,
+    precio_por_litro_real: precioUnitario,
+    precio_por_litro: precioUnitario,
+    entrada_compra_real: entradaReal,
+    precio_unitario: precioUnitario,
+    costo_promedio: costoPromedio,
+    entrada: numberValue(row.entrada),
+    salida: numberValue(row.salida),
+    existencia: numberValue(row.existencia)
+  }
+}
+
+function llaveInventarioPorId(row) {
+  const idEstacion = row?.id_estacion
+  const idProducto = row?.id_producto
+
+  if (idEstacion === undefined || idEstacion === null || idProducto === undefined || idProducto === null) return ''
+
+  return `${Number(idEstacion)}|${Number(idProducto)}`
+}
+
+function llaveInventarioPorNombre(row) {
+  const estacion = nombreEstacionCorto(row?.estacion ?? row?.nombre_estacion, row?.id_estacion)
+  const producto = productoKey(row?.producto ?? row?.nombre_producto)
+  return `${estacion}|${producto}`
+}
+
+function crearIndiceInventarios(inventarios) {
+  const porId = new Map()
+  const porNombre = new Map()
+
+  inventarios.map(normalizarFilaInventario).forEach(row => {
+    const llaveId = llaveInventarioPorId(row)
+    const llaveNombre = llaveInventarioPorNombre(row)
+
+    if (llaveId) porId.set(llaveId, row)
+    if (llaveNombre) porNombre.set(llaveNombre, row)
+  })
+
+  return { porId, porNombre }
+}
+
+function buscarInventarioParaRow(row, indice) {
+  const llaveId = llaveInventarioPorId(row)
+  const llaveNombre = llaveInventarioPorNombre(row)
+
+  return indice.porId.get(llaveId) || indice.porNombre.get(llaveNombre) || null
+}
+
+function recalcularCostosConFormula(row, inventario, entrada, ltsCompra, venta) {
+  const existenciaAnterior = numberValue(row.existencia_anterior)
+  const unidadesAnteriores = numberValue(row.existencia_unidades_anterior)
+
+  if (existenciaAnterior <= 0 || unidadesAnteriores <= 0) {
+    return {
+      entrada,
+      salida: numberValue(row.salida),
+      existencia: numberValue(row.existencia),
+      costoPromedio: numberValue(row.costo_promedio)
+    }
+  }
+
+  if (ltsCompra > 0 && entrada > 0) {
+    const unidadesMovimiento = unidadesAnteriores + ltsCompra
+    const existenciaMovimiento = existenciaAnterior + entrada
+    const costoPromedio = unidadesMovimiento > 0 ? existenciaMovimiento / unidadesMovimiento : 0
+    const salida = venta * costoPromedio
+    const existencia = existenciaMovimiento - salida
+
+    return {
+      entrada,
+      salida,
+      existencia,
+      costoPromedio
+    }
+  }
+
+  const costoPromedio = numberValue(row.costo_promedio_anterior) > 0
+    ? numberValue(row.costo_promedio_anterior)
+    : numberValue(row.costo_promedio) > 0
+      ? numberValue(row.costo_promedio)
+      : existenciaAnterior / unidadesAnteriores
+  const salida = venta * costoPromedio
+  const existencia = existenciaAnterior - salida
+
+  return {
+    entrada: 0,
+    salida,
+    existencia,
+    costoPromedio
+  }
+}
+
+function fusionarCostosConInventarios(costos, inventarios) {
+  const indice = crearIndiceInventarios(inventarios)
+  const salida = []
+  const usadosId = new Set()
+  const usadosNombre = new Set()
+
+  costos.forEach(row => {
+    const inventario = buscarInventarioParaRow(row, indice)
+    const llaveId = llaveInventarioPorId(row)
+    const llaveNombre = llaveInventarioPorNombre(row)
+
+    if (llaveId) usadosId.add(llaveId)
+    if (llaveNombre) usadosNombre.add(llaveNombre)
+
+    const ltsCompra = inventario ? numberValue(inventario.litros_compra) : numberValue(row.litros_compra)
+    const ventaBaseCostos = numberValue(row.venta)
+    const ventaBaseInventario = inventario ? numberValue(inventario.venta) : 0
+    const venta = ventaBaseCostos > 0
+      ? Math.floor(ventaBaseCostos)
+      : Math.floor(ventaBaseInventario)
+    const inventarioTablaCostos = numberValue(row.inventario_tabla) > 0 ? numberValue(row.inventario_tabla) : numberValue(row.inventario_mostrado)
+    const inventarioFinal = inventarioTablaCostos > 0 ? inventarioTablaCostos : inventario ? numberValue(inventario.inventario_final) : numberValue(row.inventario_final)
+    const entradaRealInventario = inventario ? numberValue(inventario.entrada_compra_real) : 0
+    const entradaCostos = numberValue(row.entrada)
+    const precioInventario = numberValue(inventario?.precio_por_litro) > 0
+      ? numberValue(inventario?.precio_por_litro)
+      : numberValue(inventario?.precio_unitario)
+    const precioRealCostos = numberValue(row.precio_unitario_real) > 0 ? numberValue(row.precio_unitario_real) : numberValue(row.precio_por_litro_real)
+    const precioPorLitro = precioInventario > 0
+      ? precioInventario
+      : precioRealCostos > 0
+        ? precioRealCostos
+        : numberValue(row.precio_unitario) > 0
+          ? numberValue(row.precio_unitario)
+          : numberValue(row.precio_por_litro) > 0
+            ? numberValue(row.precio_por_litro)
+            : 0
+    const entrada = entradaCostos > 0
+      ? entradaCostos
+      : ltsCompra > 0 && precioPorLitro > 0
+        ? ltsCompra * precioPorLitro
+        : 0
+
+    const calculado = recalcularCostosConFormula(row, inventario, entrada, ltsCompra, venta)
+
+    // IMPORTANTE:
+    // Si el registro ya viene de CostosCompras, se respeta lo guardado en SQL.
+    // El front NO recalcula visualmente salida, existencia ni costo promedio.
+    const salidaPesos = tieneCampoNumerico(row, 'salida')
+      ? numberValue(row.salida)
+      : calculado.salida
+
+    const existenciaPesos = tieneCampoNumerico(row, 'existencia')
+      ? numberValue(row.existencia)
+      : calculado.existencia
+
+    const costoPromedio = tieneCampoNumerico(row, 'costo_promedio') && numberValue(row.costo_promedio) > 0
+      ? numberValue(row.costo_promedio)
+      : calculado.costoPromedio
+
+    const entradaFinal = tieneCampoNumerico(row, 'entrada')
+      ? numberValue(row.entrada)
+      : calculado.entrada
+
+    salida.push({
+      ...row,
+      estacion: row.estacion ?? row.nombre_estacion ?? inventario?.estacion,
+      producto: row.producto ?? row.nombre_producto ?? inventario?.producto,
+      litros_compra: ltsCompra,
+      venta,
+      inventario_final: inventarioFinal,
+      inventario_tabla: inventarioFinal,
+      inventario_mostrado: inventarioFinal,
+      entrada: entradaFinal,
+      salida: salidaPesos,
+      existencia: existenciaPesos,
+      entrada_compra_real: entradaRealInventario,
+      precio_unitario_real: precioPorLitro,
+      precio_por_litro_real: precioPorLitro,
+      precio_por_litro: precioPorLitro,
+      precio_unitario: precioPorLitro,
+      costo_promedio: costoPromedio
+    })
+  })
+
+  inventarios.map(normalizarFilaInventario).forEach(row => {
+    const llaveId = llaveInventarioPorId(row)
+    const llaveNombre = llaveInventarioPorNombre(row)
+
+    if ((llaveId && usadosId.has(llaveId)) || (llaveNombre && usadosNombre.has(llaveNombre))) return
+
+    salida.push(row)
+  })
+
+  return salida
+}
+
+function tieneCampoNumerico(row, campo) {
+  return row && row[campo] !== null && row[campo] !== undefined && row[campo] !== ''
+}
+
+function valorPrecioUnitario(row) {
+  if (!row) return 0
+  if (tieneCampoNumerico(row, 'precio_unitario_real') && numberValue(row.precio_unitario_real) > 0) return numberValue(row.precio_unitario_real)
+  if (tieneCampoNumerico(row, 'precio_por_litro_real') && numberValue(row.precio_por_litro_real) > 0) return numberValue(row.precio_por_litro_real)
+  if (tieneCampoNumerico(row, 'precio_unitario') && numberValue(row.precio_unitario) > 0) return numberValue(row.precio_unitario)
+  if (tieneCampoNumerico(row, 'precio_por_litro') && numberValue(row.precio_por_litro) > 0) return numberValue(row.precio_por_litro)
+  return 0
+}
+
+function valorCU(row) {
+  if (!row) return 0
+
+  // En el reporte principal el CU debe salir del costo_promedio guardado/calculado,
+  // no del precio unitario de compra. Así el 31/may muestra exactamente el Excel.
+  if (tieneCampoNumerico(row, 'costo_promedio') && numberValue(row.costo_promedio) > 0) return numberValue(row.costo_promedio)
+
+  // Solo si no existe costo_promedio, se usa precio unitario como respaldo.
+  if (tieneCampoNumerico(row, 'precio_unitario_real') && numberValue(row.precio_unitario_real) > 0) return numberValue(row.precio_unitario_real)
+  if (tieneCampoNumerico(row, 'precio_por_litro_real') && numberValue(row.precio_por_litro_real) > 0) return numberValue(row.precio_por_litro_real)
+  if (tieneCampoNumerico(row, 'precio_unitario') && numberValue(row.precio_unitario) > 0) return numberValue(row.precio_unitario)
+  if (tieneCampoNumerico(row, 'precio_por_litro') && numberValue(row.precio_por_litro) > 0) return numberValue(row.precio_por_litro)
+  return 0
+}
+
+function compraValidaParaCU(row) {
+  return numberValue(row?.litros_compra) > 0 && numberValue(row?.precio_por_litro) > 0
+}
+
+function crearMapaCUArrastrado() {
+  return {
+    porId: new Map(),
+    porNombre: new Map()
+  }
+}
+
+function guardarCUArrastrado(mapa, row) {
+  if (!compraValidaParaCU(row)) return
+
+  const normalizado = normalizarFilaInventario(row)
+  const cu = numberValue(normalizado.precio_por_litro)
+  const llaveId = llaveInventarioPorId(normalizado)
+  const llaveNombre = llaveInventarioPorNombre(normalizado)
+
+  if (llaveId && !mapa.porId.has(llaveId)) {
+    mapa.porId.set(llaveId, cu)
+  }
+
+  if (llaveNombre && !mapa.porNombre.has(llaveNombre)) {
+    mapa.porNombre.set(llaveNombre, cu)
+  }
+}
+
+function obtenerCUArrastrado(mapa, row) {
+  if (!row) return 0
+
+  const llaveId = llaveInventarioPorId(row)
+  const llaveNombre = llaveInventarioPorNombre(row)
+
+  if (llaveId && mapa.porId.has(llaveId)) return numberValue(mapa.porId.get(llaveId))
+  if (llaveNombre && mapa.porNombre.has(llaveNombre)) return numberValue(mapa.porNombre.get(llaveNombre))
+
+  return 0
+}
+
+function crearObjetivosCU(registros) {
+  const vistos = new Set()
+  const objetivos = []
+
+  registros.forEach(row => {
+    const llaveId = llaveInventarioPorId(row)
+    const llaveNombre = llaveInventarioPorNombre(row)
+    const llave = llaveId || llaveNombre
+
+    if (!llave || vistos.has(llave)) return
+
+    vistos.add(llave)
+    objetivos.push({ llaveId, llaveNombre })
+  })
+
+  return objetivos
+}
+
+function objetivosCUCompletos(objetivos, mapa) {
+  if (!objetivos.length) return true
+
+  return objetivos.every(objetivo => {
+    if (objetivo.llaveId && mapa.porId.has(objetivo.llaveId)) return true
+    if (objetivo.llaveNombre && mapa.porNombre.has(objetivo.llaveNombre)) return true
+    return false
+  })
+}
+
+function agregarInventariosAlMapaCU(mapa, inventarios) {
+  normalizarRespuestaLista(inventarios).forEach(row => guardarCUArrastrado(mapa, row))
+}
+
+async function buscarCUArrastrado(fechaReferencia, registrosReferencia, inventariosFechaReferencia) {
+  const mapa = crearMapaCUArrastrado()
+  const objetivos = crearObjetivosCU(registrosReferencia)
+
+  agregarInventariosAlMapaCU(mapa, inventariosFechaReferencia)
+
+  let fechaBusqueda = fechaMasDiasISO(fechaReferencia, -1)
+
+  for (let i = 1; i <= DIAS_BUSQUEDA_CU && !objetivosCUCompletos(objetivos, mapa); i++) {
+    try {
+      const respuesta = await fetchJson(`/api/inventarios?fecha=${encodeURIComponent(fechaBusqueda)}`)
+      agregarInventariosAlMapaCU(mapa, respuesta)
+    } catch (error) {
+      console.warn(`No se pudo revisar CU de ${fechaBusqueda}:`, error)
+    }
+
+    fechaBusqueda = fechaMasDiasISO(fechaBusqueda, -1)
+  }
+
+  return mapa
+}
+
+function aplicarCUArrastrado(registros, mapa) {
+  registros.forEach(row => {
+    const cu = obtenerCUArrastrado(mapa, row)
+
+    if (cu <= 0) return
+
+    row.precio_por_litro = cu
+    row.precio_unitario = cu
+    row.costo_promedio = cu
+  })
+}
+
+
+function aplicarInventarioInicialDiaSiguiente(registros, inventariosSiguiente) {
+  const indice = crearIndiceInventarios(normalizarRespuestaLista(inventariosSiguiente))
+
+  registros.forEach(row => {
+    const siguiente = buscarInventarioParaRow(row, indice)
+    const inventarioInicialSiguiente = numberValue(siguiente?.inventario_inicial)
+
+    if (inventarioInicialSiguiente > 0) {
+      row.inventario_final = inventarioInicialSiguiente
+      row.inventario_mostrado = inventarioInicialSiguiente
+      row.inventario_fuente = 'INICIAL_DIA_SIGUIENTE'
+    }
+  })
 }
 
 function crearMenuLateral() {
@@ -731,11 +1235,13 @@ function inyectarEstilos() {
     }
 
     .costos-actions input,
+    .costos-actions select,
     .costos-btn {
       font: inherit;
     }
 
-    .costos-actions input {
+    .costos-actions input,
+    .costos-actions select {
       border: 1px solid #cbd5e1;
       background: #fff;
       border-radius: 12px;
@@ -746,7 +1252,8 @@ function inyectarEstilos() {
       font-weight: 800;
     }
 
-    .costos-actions input:focus {
+    .costos-actions input:focus,
+    .costos-actions select:focus {
       border-color: #2563eb;
       box-shadow: 0 0 0 4px rgba(37, 99, 235, .12);
     }
@@ -802,8 +1309,8 @@ function inyectarEstilos() {
 
     .reporte-costo {
       width: 100%;
-      min-width: 820px;
-      max-width: 980px;
+      min-width: 1040px;
+      max-width: 1180px;
       margin: 0 auto;
       background: #ffffff;
       color: #000000;
@@ -811,123 +1318,56 @@ function inyectarEstilos() {
     }
 
     .reporte-header {
-      position: relative;
-      display: flex;
+      display: grid;
+      grid-template-columns: 300px 1fr;
       align-items: center;
-      justify-content: center;
       border: 2px solid #000000;
       border-bottom: 0;
-      min-height: 78px;
-      padding: 0 18px;
+      min-height: 108px;
     }
 
     .reporte-logo {
-      position: absolute;
-      left: 18px;
-      top: 50%;
-      transform: translateY(-50%);
       display: flex;
       align-items: center;
       justify-content: center;
-      width: 228px;
-      height: 62px;
+      height: 108px;
+      padding: 10px 20px;
     }
 
     .reporte-logo img {
-      width: 228px;
+      width: 270px;
       max-width: 100%;
-      height: 62px;
+      height: 88px;
       object-fit: contain;
     }
 
     .reporte-titulo {
-      width: 100%;
       text-align: center;
       font-family: Georgia, 'Times New Roman', serif;
       color: #000000;
-      line-height: 1.25;
-      padding: 8px 240px 8px 240px;
-      box-sizing: border-box;
+      line-height: 1.15;
+      padding: 10px 14px;
     }
 
     .reporte-titulo h2 {
-      margin: 0 0 6px;
-      font-size: 20px;
-      font-weight: 500;
+      margin: 0 0 5px;
+      font-size: 29px;
+      font-weight: 900;
+      letter-spacing: .035em;
       text-transform: uppercase;
     }
 
-    .reporte-titulo p {
+    .reporte-titulo .reporte-concepto {
+      margin: 0 0 4px;
+      font-size: 22px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .reporte-titulo .reporte-fecha {
       margin: 0;
-      font-size: 19px;
-    }
-
-    .captura-tabla {
-      position: fixed;
-      left: -10000px;
-      top: 0;
-      width: 1120px;
-      padding: 0;
-      margin: 0;
-      background: #ffffff;
-      z-index: -1;
-    }
-
-    .captura-tabla .reporte-costo {
-      width: 1120px;
-      max-width: none;
-      min-width: 1120px;
-      margin: 0;
-      background: #ffffff;
-    }
-
-    .captura-tabla .reporte-header {
-      min-height: 88px;
-      padding: 0 16px;
-    }
-
-    .captura-tabla .reporte-logo {
-      left: 16px;
-      width: 220px;
-      height: 64px;
-    }
-
-    .captura-tabla .reporte-logo img {
-      width: 220px;
-      height: 64px;
-      object-fit: contain;
-    }
-
-    .captura-tabla .reporte-titulo {
-      padding: 8px 230px 8px 230px;
-    }
-
-    .captura-tabla .reporte-titulo h2 {
-      font-size: 24px;
-      margin-bottom: 8px;
-    }
-
-    .captura-tabla .reporte-titulo p {
-      font-size: 21px;
-    }
-
-    .captura-tabla .tabla-imagen {
-      font-size: 15px;
-    }
-
-    .captura-tabla .tabla-imagen th,
-    .captura-tabla .tabla-imagen td {
-      height: 40px;
-      padding: 4px 8px;
-    }
-
-    .captura-tabla .tabla-imagen .valor-principal {
-      font-size: 15px;
-    }
-
-    .captura-tabla .tabla-imagen .mini-variacion {
-      font-size: 12px;
-      margin-top: 3px;
+      font-size: 18px;
+      font-weight: 600;
     }
 
     .tabla-imagen {
@@ -935,15 +1375,15 @@ function inyectarEstilos() {
       border-collapse: collapse;
       table-layout: fixed;
       border: 2px solid #000000;
-      font-size: 14px;
+      font-size: 16px;
       background: #ffffff;
     }
 
     .tabla-imagen th,
     .tabla-imagen td {
       border: 2px solid #000000;
-      padding: 3px 6px;
-      height: 34px;
+      padding: 5px 8px;
+      height: 42px;
       line-height: 1.12;
       color: #000000;
       text-align: center;
@@ -958,7 +1398,7 @@ function inyectarEstilos() {
     }
 
     .tabla-imagen .th-estacion {
-      width: 90px;
+      width: 112px;
       background: #ffffff;
     }
 
@@ -982,15 +1422,15 @@ function inyectarEstilos() {
 
     .tabla-imagen .th-sub {
       background: #ffffff;
-      font-size: 13px;
-      font-weight: 700;
+      font-size: 15px;
+      font-weight: 800;
     }
 
     .tabla-imagen .td-estacion {
       text-align: center;
-      font-size: 13px;
-      font-weight: 400;
-      width: 90px;
+      font-size: 15px;
+      font-weight: 700;
+      width: 112px;
     }
 
     .tabla-imagen .td-money {
@@ -1013,14 +1453,15 @@ function inyectarEstilos() {
 
     .tabla-imagen .valor-principal {
       display: block;
-      font-size: 14px;
+      font-size: 16px;
       line-height: 1.05;
+      font-weight: 600;
     }
 
     .tabla-imagen .mini-variacion {
       display: block;
-      margin-top: 2px;
-      font-size: 10px;
+      margin-top: 3px;
+      font-size: 11px;
       line-height: 1.05;
       font-weight: 700;
       color: #3f3f46;
@@ -1042,12 +1483,12 @@ function inyectarEstilos() {
     }
 
     .tabla-imagen .fila-separador td {
-      height: 20px;
+      height: 22px;
       background: #ffffff;
     }
 
     .tabla-imagen .cambio-grande {
-      background: #fff86a !important;
+      background: #fff4b8 !important;
     }
 
     .tabla-imagen .seccion-gris {
@@ -1056,14 +1497,15 @@ function inyectarEstilos() {
 
     .tabla-imagen .variacion-label {
       text-align: left;
-      padding-left: 10px;
-      font-size: 13px;
+      padding-left: 12px;
+      font-size: 15px;
+      font-weight: 700;
     }
 
     .tabla-imagen .variacion-valor {
       text-align: right;
-      padding-right: 9px;
-      font-size: 13px;
+      padding-right: 10px;
+      font-size: 15px;
       font-variant-numeric: tabular-nums;
     }
 
@@ -1125,6 +1567,13 @@ function inyectarEstilos() {
       font-weight: 800;
       letter-spacing: 0;
       white-space: nowrap;
+    }
+
+    .station-title .fecha-larga-tabla {
+      font-size: 13px !important;
+      line-height: 1.15;
+      text-align: right;
+      white-space: normal !important;
     }
 
     .station-title.ary-1 {
@@ -1310,9 +1759,32 @@ function inyectarEstilos() {
       transform: translateY(0);
     }
 
+    @page {
+      size: letter portrait;
+      margin: .18in;
+    }
+
     @media print {
+      html,
+      body,
+      .reporte-costo,
+      .tabla-imagen,
+      .tabla-imagen * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        color-adjust: exact !important;
+      }
+
+      html,
       body {
-        background: #ffffff;
+        width: 100%;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        overflow: visible !important;
+      }
+
+      body {
         padding-left: 0 !important;
       }
 
@@ -1325,20 +1797,127 @@ function inyectarEstilos() {
       }
 
       .costos-app {
-        width: 100%;
-        padding: 0;
+        width: 100% !important;
+        max-width: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
       }
 
       .reporte-card {
-        box-shadow: none;
-        border: 0;
-        padding: 0;
-        margin: 0;
+        box-shadow: none !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+      }
+
+      .reporte-scroll {
+        overflow: visible !important;
       }
 
       .reporte-costo {
-        max-width: none;
-        min-width: 0;
+        width: 100% !important;
+        max-width: 8.14in !important;
+        min-width: 0 !important;
+        margin: 0 auto !important;
+      }
+
+      .reporte-header {
+        grid-template-columns: 1.62in 1fr !important;
+        min-height: .88in !important;
+      }
+
+      .reporte-logo {
+        height: .88in !important;
+        padding: .05in .08in !important;
+      }
+
+      .reporte-logo img {
+        width: 1.46in !important;
+        height: .72in !important;
+        object-fit: contain !important;
+      }
+
+      .reporte-titulo {
+        padding: 5px 8px !important;
+      }
+
+      .reporte-titulo h2 {
+        margin-bottom: 3px !important;
+        font-size: 22px !important;
+        font-weight: 900 !important;
+      }
+
+      .reporte-titulo .reporte-concepto {
+        margin: 0 0 2px !important;
+        font-size: 17px !important;
+        font-weight: 800 !important;
+      }
+
+      .reporte-titulo .reporte-fecha {
+        margin: 0 !important;
+        font-size: 14px !important;
+        font-weight: 600 !important;
+      }
+
+      .tabla-imagen {
+        width: 100% !important;
+        font-size: 13px !important;
+      }
+
+      .tabla-imagen th,
+      .tabla-imagen td {
+        height: 35px !important;
+        padding: 3px 3px !important;
+      }
+
+      .tabla-imagen .th-estacion,
+      .tabla-imagen .td-estacion {
+        width: .82in !important;
+      }
+
+      .tabla-imagen .th-sub,
+      .tabla-imagen .td-estacion,
+      .tabla-imagen .valor-principal {
+        font-size: 13px !important;
+      }
+
+      .tabla-imagen .mini-variacion {
+        margin-top: 2px !important;
+        font-size: 8.5px !important;
+      }
+
+      .tabla-imagen .fila-separador td {
+        height: 17px !important;
+      }
+
+      .tabla-imagen .th-magna {
+        background: #00e676 !important;
+        box-shadow: inset 0 0 0 1000px #00e676 !important;
+        color: #000000 !important;
+      }
+
+      .tabla-imagen .th-premium {
+        background: #ff7f83 !important;
+        box-shadow: inset 0 0 0 1000px #ff7f83 !important;
+        color: #000000 !important;
+      }
+
+      .tabla-imagen .th-diesel {
+        background: #9a9a9a !important;
+        box-shadow: inset 0 0 0 1000px #9a9a9a !important;
+        color: #ffffff !important;
+      }
+
+      .tabla-imagen .cambio-grande {
+        background: #fff4b8 !important;
+        box-shadow: inset 0 0 0 1000px #fff4b8 !important;
+      }
+
+      .tabla-imagen .seccion-gris {
+        background: #c9c7c7 !important;
+        box-shadow: inset 0 0 0 1000px #c9c7c7 !important;
       }
     }
 
@@ -1387,7 +1966,7 @@ function inyectarEstilos() {
 }
 
 function crearLayout() {
-  document.title = 'Costos Promedio'
+  document.title = 'GRUPO ARY GASOLINERAS - Costos Promedio'
 
   document.body.innerHTML = `
     <div class="costos-app" id="costosApp">
@@ -1395,9 +1974,9 @@ function crearLayout() {
         <div class="costos-brand">
           <img class="costos-logo-mini" src="${LOGO_SRC}" alt="Logo ARY">
           <div>
-            <p class="costos-eyebrow">Grupo ARY Gasolineras</p>
+            <p class="costos-eyebrow">GRUPO ARY GASOLINERAS</p>
             <h1>Costos Promedio</h1>
-            <p class="costos-subtitle">Vista principal con CU e inventario final del día anterior</p>
+            <p class="costos-subtitle">Vista principal con precio unitario real e inventario inicial del día siguiente</p>
           </div>
         </div>
         <div class="costos-actions">
@@ -1406,8 +1985,26 @@ function crearLayout() {
           </label>
           <button class="costos-btn azul" id="btnCargarCostos" type="button">Cargar fecha</button>
           <button class="costos-btn morado" id="btnToggleDetalle" type="button">Mostrar tablas</button>
+          <button class="costos-btn gris" id="btnPDFCostos" type="button">PDF</button>
+          <label>Desde Excel
+            <input type="date" id="fechaDesdeExcel">
+          </label>
+          <label>Hasta Excel
+            <input type="date" id="fechaHastaExcel">
+          </label>
+          <label>Estación Excel
+            <select id="estacionExcel">
+              <option value="TODAS">Todas</option>
+              <option value="ARY I">ARY I</option>
+              <option value="ARY II">ARY II</option>
+              <option value="ARY III">ARY III</option>
+              <option value="ARY IV">ARY IV</option>
+              <option value="ARY V">ARY V</option>
+              <option value="ARY VI">ARY VI</option>
+              <option value="APACHE">APACHE</option>
+            </select>
+          </label>
           <button class="costos-btn verde" id="btnExportarExcel" type="button">Exportar Excel</button>
-          <button class="costos-btn gris" id="btnCopiarImagen" type="button">Copiar imagen WhatsApp</button>
         </div>
       </header>
 
@@ -1423,6 +2020,8 @@ function crearLayout() {
   `
 
   $('#fechaCosto').value = state.fecha
+  $('#fechaDesdeExcel').value = state.fecha
+  $('#fechaHastaExcel').value = state.fecha
 }
 
 function agruparPorEstacion(registros) {
@@ -1468,8 +2067,6 @@ function estacionesVisibles() {
 
   state.registros.forEach(row => nombres.add(nombreEstacionCorto(row.estacion, row.id_estacion)))
   state.registrosAnterior.forEach(row => nombres.add(nombreEstacionCorto(row.estacion, row.id_estacion)))
-  state.registrosDosDiasAntes.forEach(row => nombres.add(nombreEstacionCorto(row.estacion, row.id_estacion)))
-
   const fijas = ORDEN_ESTACIONES.filter(nombre => nombre.startsWith('ARY') || nombre === 'APACHE')
   const extras = Array.from(nombres).filter(nombre => !fijas.includes(nombre)).sort((a, b) => a.localeCompare(b, 'es'))
 
@@ -1478,7 +2075,13 @@ function estacionesVisibles() {
 
 function diferenciaCu(rowActual, rowAnterior) {
   if (!rowActual || !rowAnterior) return 0
-  return numberValue(rowActual.precio_unitario) - numberValue(rowAnterior.precio_unitario)
+
+  // La diferencia se calcula con los mismos CU de 2 decimales que ve el usuario.
+  // Esto evita casos como 25.70 - 25.85 mostrando -0.16 por decimales ocultos.
+  const cuActual = redondearDecimal(valorCU(rowActual), 2)
+  const cuAnterior = redondearDecimal(valorCU(rowAnterior), 2)
+
+  return redondearDecimal(cuActual - cuAnterior, 2)
 }
 
 function diferenciaInventario(rowAnterior, rowDosDiasAntes) {
@@ -1486,13 +2089,14 @@ function diferenciaInventario(rowAnterior, rowDosDiasAntes) {
   return numberValue(rowAnterior.inventario_final) - numberValue(rowDosDiasAntes.inventario_final)
 }
 
-function cambioCuGrande(delta) {
-  return Math.abs(numberValue(delta)) >= VARIACION_CU_GRANDE
+function variacionCuNormal(delta) {
+  const valor = Math.abs(redondearDecimal(delta, 2))
+  return valor >= VARIACION_MINIMA_CU && valor <= VARIACION_CU_MAXIMA_NORMAL
 }
 
-function variacionCuValida(delta) {
-  const valor = Math.abs(numberValue(delta))
-  return valor >= VARIACION_MINIMA_CU && valor < VARIACION_CU_MAXIMA_NORMAL
+function cambioCuGrande(delta) {
+  const valor = Math.abs(redondearDecimal(delta, 2))
+  return valor >= VARIACION_CU_GRANDE && valor <= VARIACION_CU_MAXIMA_NORMAL
 }
 
 function cambioInvGrande(delta, base) {
@@ -1503,61 +2107,55 @@ function cambioInvGrande(delta, base) {
 }
 
 function miniVariacion(tipo, delta, importante) {
-  const valor = numberValue(delta)
-  const minimo = tipo === 'CU' ? VARIACION_MINIMA_CU : VARIACION_MINIMA_INV
+  if (tipo !== 'CU') return ''
 
-  if (Math.abs(valor) < minimo) return ''
-  if (tipo === 'CU' && Math.abs(valor) >= VARIACION_CU_MAXIMA_NORMAL) return ''
+  const valor = redondearDecimal(delta, 2)
+
+  if (Math.abs(valor) < VARIACION_MINIMA_CU) return ''
+  if (Math.abs(valor) > VARIACION_CU_MAXIMA_NORMAL) return ''
 
   const accion = valor > 0 ? 'aumentó' : 'disminuyó'
   const direccion = valor > 0 ? 'subio' : 'bajo'
   const marca = importante ? ' cambio-mini-grande' : ''
 
-  if (tipo === 'CU') {
-    return `<span class="mini-variacion ${direccion}${marca}">${accion} ${valor < 0 ? '-$ ' : '$ '}${formatoNumero(Math.abs(valor), 2)}</span>`
-  }
-
-  return `<span class="mini-variacion ${direccion}${marca}">${accion} ${valor < 0 ? '-' : ''}${litros(Math.abs(valor))}</span>`
+  return `<span class="mini-variacion ${direccion}${marca}">${accion} ${valor < 0 ? '-$ ' : '$ '}${formatoNumero(Math.abs(valor), 2)}</span>`
 }
 
 function celdaReporteCU(rowActual, rowAnterior) {
-  if (!rowActual || valorCero(rowActual.precio_unitario)) {
+  const cuActual = valorCU(rowActual)
+
+  if (!rowActual || valorCero(cuActual)) {
     return '<td class="td-empty">&nbsp;</td>'
   }
 
   const delta = diferenciaCu(rowActual, rowAnterior)
-  const mostrarVariacion = rowAnterior && variacionCuValida(delta)
-  const grande = mostrarVariacion && cambioCuGrande(delta)
+  const grande = cambioCuGrande(delta)
   const clase = grande ? ' cambio-grande' : ''
-  const variacion = mostrarVariacion ? miniVariacion('CU', delta, grande) : ''
+  const variacion = rowAnterior ? miniVariacion('CU', delta, grande) : ''
 
-  return `<td class="td-money td-con-mini${clase}"><span class="valor-principal">${costo(rowActual.precio_unitario, 2).replace('$', '$ ')}</span>${variacion}</td>`
+  return `<td class="td-money td-con-mini${clase}"><span class="valor-principal">${costo(cuActual, 2).replace('$', '$ ')}</span>${variacion}</td>`
 }
 
-function celdaReporteInventario(rowAnterior, rowDosDiasAntes) {
-  if (!rowAnterior || valorCero(rowAnterior.inventario_final)) {
+function celdaReporteInventario(row) {
+  const inventario = numberValue(row?.inventario_tabla) > 0 ? numberValue(row.inventario_tabla) : numberValue(row?.inventario_mostrado) > 0 ? numberValue(row.inventario_mostrado) : numberValue(row?.inventario_final)
+
+  if (!row || valorCero(inventario)) {
     return '<td class="td-empty">&nbsp;</td>'
   }
 
-  const delta = diferenciaInventario(rowAnterior, rowDosDiasAntes)
-  const grande = cambioInvGrande(delta, rowDosDiasAntes ? rowDosDiasAntes.inventario_final : 0)
-  const clase = grande ? ' cambio-grande' : ''
-  const variacion = rowDosDiasAntes ? miniVariacion('INV', delta, grande) : ''
-
-  return `<td class="td-litros td-con-mini${clase}"><span class="valor-principal">${litros(rowAnterior.inventario_final)}</span>${variacion}</td>`
+  return `<td class="td-litros"><span class="valor-principal">${litros(inventario)}</span></td>`
 }
 
 function hayCambioProducto(estacion, producto, actual, anterior, dosAntes) {
   const rowActual = obtenerFila(actual, estacion, producto)
   const rowAnterior = obtenerFila(anterior, estacion, producto)
-  const rowDosAntes = obtenerFila(dosAntes, estacion, producto)
   const deltaCu = diferenciaCu(rowActual, rowAnterior)
-  const deltaInv = diferenciaInventario(rowAnterior, rowDosAntes)
-  return variacionCuValida(deltaCu) || Math.abs(deltaInv) >= VARIACION_MINIMA_INV
+
+  return variacionCuNormal(deltaCu)
 }
 
 function textoCambio(tipo, delta, importante) {
-  const valor = numberValue(delta)
+  const valor = redondearDecimal(delta, 2)
   const accion = valor > 0 ? 'aumentó' : 'disminuyó'
   const clase = importante ? ' cambio-grande' : ''
 
@@ -1579,35 +2177,21 @@ function textoCambio(tipo, delta, importante) {
 function celdaVariacion(estacion, producto, actual, anterior, dosAntes) {
   const rowActual = obtenerFila(actual, estacion, producto)
   const rowAnterior = obtenerFila(anterior, estacion, producto)
-  const rowDosAntes = obtenerFila(dosAntes, estacion, producto)
   const deltaCu = diferenciaCu(rowActual, rowAnterior)
-  const deltaInv = diferenciaInventario(rowAnterior, rowDosAntes)
-  const cambios = []
 
-  if (variacionCuValida(deltaCu)) {
-    cambios.push(textoCambio('CU', deltaCu, cambioCuGrande(deltaCu)))
-  }
-
-  if (Math.abs(deltaInv) >= VARIACION_MINIMA_INV) {
-    cambios.push(textoCambio('INV', deltaInv, cambioInvGrande(deltaInv, rowDosAntes ? rowDosAntes.inventario_final : 0)))
-  }
-
-  if (!cambios.length) {
+  if (!variacionCuNormal(deltaCu)) {
     return '<td class="seccion-gris">&nbsp;</td><td class="seccion-gris">&nbsp;</td>'
   }
 
-  const importante = cambios.some(cambio => cambio.clase)
-  const clase = importante ? ' cambio-grande' : ''
-  const label = cambios.map(cambio => cambio.label).join('<br>')
-  const value = cambios.map(cambio => cambio.value).join('<br>')
+  const cambio = textoCambio('CU', deltaCu, cambioCuGrande(deltaCu))
+  const clase = cambio.clase || ''
 
-  return `<td class="variacion-label${clase}">${label}</td><td class="variacion-valor${clase}">${value}</td>`
+  return `<td class="variacion-label${clase}">${cambio.label}</td><td class="variacion-valor${clase}">${cambio.value}</td>`
 }
 
 function renderReportePrincipal() {
   const actual = crearIndice(state.registros)
   const anterior = crearIndice(state.registrosAnterior)
-  const dosAntes = crearIndice(state.registrosDosDiasAntes)
   const estaciones = estacionesVisibles()
   const tieneDatos = state.registros.length || state.registrosAnterior.length
 
@@ -1628,8 +2212,7 @@ function renderReportePrincipal() {
     const celdas = PRODUCTOS.map(producto => {
       const rowActual = obtenerFila(actual, estacion, producto)
       const rowAnterior = obtenerFila(anterior, estacion, producto)
-      const rowDosAntes = obtenerFila(dosAntes, estacion, producto)
-      return `${celdaReporteCU(rowActual, rowAnterior)}${celdaReporteInventario(rowAnterior, rowDosAntes)}`
+      return `${celdaReporteCU(rowActual, rowAnterior)}${celdaReporteInventario(rowActual)}`
     }).join('')
 
     return `<tr><td class="td-estacion">${escaparHTML(estacion)}</td>${celdas}</tr>`
@@ -1641,8 +2224,9 @@ function renderReportePrincipal() {
         <div class="reporte-header">
           <div class="reporte-logo"><img src="${LOGO_SRC}" alt="ARY Gasolineras"></div>
           <div class="reporte-titulo">
-            <h2>Costo Promedio</h2>
-            <p>${escaparHTML(fechaLarga(state.fecha))}</p>
+            <h2>GRUPO ARY GASOLINERAS</h2>
+            <p class="reporte-concepto">Costo Promedio</p>
+            <p class="reporte-fecha">${escaparHTML(fechaLarga(state.fecha))}</p>
           </div>
         </div>
         <table class="tabla-imagen">
@@ -1687,17 +2271,21 @@ function celda(valor, tipo = 'numero', clase = '') {
 function renderStation(grupo) {
   const rows = grupo.productos.map(row => {
     const key = productoKey(row.producto)
+    const tieneCompra = numberValue(row.litros_compra) > 0
+    const precioUnitario = tieneCompra
+      ? celda(valorPrecioUnitario(row), 'costo', 'azul')
+      : '<span class="valor-pill gris">&nbsp;</span>'
 
     return `
       <tr>
         <td><span class="producto-chip ${key}">${escaparHTML(row.producto)}</span></td>
         <td>${celda(row.litros_compra, 'litros', 'azul')}</td>
         <td>${celda(row.venta, 'litros', 'naranja')}</td>
-        <td>${celda(row.inventario_final, 'litros', 'gris')}</td>
+        <td>${celda(numberValue(row.inventario_tabla) > 0 ? row.inventario_tabla : numberValue(row.inventario_mostrado) > 0 ? row.inventario_mostrado : row.inventario_final, 'litros', 'gris')}</td>
         <td>${celda(row.entrada, 'dinero', 'azul')}</td>
         <td>${celda(row.salida, 'dinero', 'rojo')}</td>
         <td>${celda(row.existencia, 'dinero', 'naranja')}</td>
-        <td>${celda(row.precio_unitario, 'costo', 'azul')}</td>
+        <td>${precioUnitario}</td>
         <td>${celda(row.costo_promedio, 'costo', '')}</td>
       </tr>
     `
@@ -1707,11 +2295,10 @@ function renderStation(grupo) {
     <section class="station-card">
       <div class="station-title ${grupo.clase}">
         <span>${escaparHTML(grupo.estacion)}</span>
-        <small>${grupo.productos.length} productos</small>
+        <small class="fecha-larga-tabla">${escaparHTML(fechaLarga(state.fecha))}</small>
       </div>
       <div class="station-body">
         <div>
-          <h3 class="table-title">Costos del día ${fechaBonita(state.fecha)}</h3>
           <div class="table-wrap">
             <table class="costos-table">
               <thead>
@@ -1768,17 +2355,54 @@ function render() {
   }
 }
 
-let cargaCostosVersion=0
-function mostrarEstadoCostos(texto, error=false){
-  let el=document.getElementById('ary-costos-estado');if(!el){el=document.createElement('p');el.id='ary-costos-estado';el.setAttribute('role','status');el.style.cssText='margin:12px 0;padding:12px;border-radius:10px;font-weight:600';$('#reportePrincipal').before(el)}
-  el.textContent=texto;el.hidden=!texto;el.style.background=error?'#fff1f2':'#eef2ff';el.style.color=error?'#9f1239':'#334155';
-}
-async function cargarCostos() {
-  const version=++cargaCostosVersion;mostrarEstadoCostos('Consultando costos en la base original...');
-  const fecha = $('#fechaCosto').value || fechaHoyISO()
-  const fechaAnterior = fechaMasDiasISO(fecha, -1)
-  const fechaDosDiasAntes = fechaMasDiasISO(fecha, -2)
+//Recalcular los costos 
+function fechaBaseCostosMes(fechaISO) {
+  const fecha = String(fechaISO || '').slice(0, 10)
 
+  // Regla especial: 31/may/2026 queda como base fija manual.
+  // NO se recalcula, NO se pisa. Junio empieza desde 01/jun/2026.
+  if (fecha >= '2026-06-01') {
+    return '2026-05-31'
+  }
+
+  const partes = fecha.split('-')
+  if (partes.length !== 3) return fechaISO
+
+  // Para otros meses se conserva la regla original: día 05 como base.
+  return `${partes[0]}-${partes[1]}-05`
+}
+
+async function recalcularCadenaCostosHasta(fechaObjetivo) {
+  const fechaObjetivoISO = String(fechaObjetivo || '').slice(0, 10)
+
+  // 31/may/2026 es base fija manual.
+  // Junio recalcula desde 01/jun, pero APACHE PREMIUM del 01 al 06 se protege.
+  if (!fechaObjetivoISO || fechaObjetivoISO <= '2026-05-31') return
+
+  let fechaRecalculo = '2026-06-01'
+
+  if (fechaLocal(fechaObjetivoISO) < fechaLocal(fechaRecalculo)) return
+
+  notify(`Recalculando costos del ${fechaBonita(fechaRecalculo)} al ${fechaBonita(fechaObjetivoISO)}...`)
+
+  while (fechaLocal(fechaRecalculo) <= fechaLocal(fechaObjetivoISO)) {
+    
+    const url = `/api/costos/recalcular?fecha=${encodeURIComponent(fechaRecalculo)}`
+
+    await fetchJson(url, {
+      method: 'POST',
+      timeoutMs: 300000
+    })
+
+    fechaRecalculo = fechaMasDiasISO(fechaRecalculo, 1)
+  }
+}
+
+async function cargarCostos() {
+  const fecha = $('#fechaCosto').value || fechaHoyISO()
+  console.log('FECHA INPUT:', $('#fechaCosto').value)
+  console.log('FECHA USADA PARA COSTOS:', fecha)
+  const fechaComparacionCU = fechaComparacionCUISO(fecha)
   state.fecha = fecha
   state.cargando = true
   $('#reportePrincipal').innerHTML = '<div class="mensaje-reporte">Cargando costos...</div>'
@@ -1788,35 +2412,122 @@ async function cargarCostos() {
   }
 
   try {
-    const [respuestaActual, respuestaAnterior, respuestaDosDiasAntes] = await Promise.all([
-      fetchJson(`/api/costos/compras?fecha=${encodeURIComponent(fecha)}`),
-      fetchJson(`/api/costos/compras?fecha=${encodeURIComponent(fechaAnterior)}`),
-      fetchJson(`/api/costos/compras?fecha=${encodeURIComponent(fechaDosDiasAntes)}`)
+    const fechaSiguiente = fechaMasDiasISO(fecha, 1)
+
+    // Recalcula automático solo cuando corresponde.
+    // IMPORTANTE: 31/may/2026 es base fija manual y NO se recalcula.
+    // Si falla el recálculo, no se deja la pantalla vacía: se cargan datos existentes.
+    try {
+      await recalcularCadenaCostosHasta(fecha)
+    } catch (errorRecalculo) {
+      console.warn('No se pudo recalcular automáticamente, se cargan datos existentes:', errorRecalculo)
+    }
+
+    // La comparativa de CU se hace únicamente los jueves:
+    // jueves seleccionado contra el jueves anterior (7 días antes).
+    const respuestaComparacionCostos = fechaComparacionCU
+      ? await fetchJson(`/api/costos/compras?fecha=${encodeURIComponent(fechaComparacionCU)}`, { timeoutMs: 180000 }).catch(error => {
+          console.warn(`No se pudo cargar comparación CU ${fechaComparacionCU}:`, error)
+          return []
+        })
+      : []
+
+    const respuestaActualCostos = await fetchJson(`/api/costos/compras?fecha=${encodeURIComponent(fecha)}`, { timeoutMs: 180000 })
+
+    console.log('URL COSTOS ACTUAL:', `/api/costos/compras?fecha=${encodeURIComponent(fecha)}`)
+
+    console.log(
+      'APACHE PREMIUM API ACTUAL:',
+      normalizarRespuestaLista(respuestaActualCostos).find(x =>
+        Number(x.id_estacion) === 7 &&
+        Number(x.id_producto) === 2
+      )
+    )
+
+    const [respuestaInventarioActual, respuestaInventarioComparacion, respuestaInventarioSiguiente] = await Promise.all([
+      fetchJson(`/api/inventarios?fecha=${encodeURIComponent(fecha)}`, { timeoutMs: 120000 }).catch(error => {
+        console.warn(`No se pudo cargar inventario actual ${fecha}:`, error)
+        return []
+      }),
+      fechaComparacionCU
+        ? fetchJson(`/api/inventarios?fecha=${encodeURIComponent(fechaComparacionCU)}`, { timeoutMs: 120000 }).catch(error => {
+            console.warn(`No se pudo cargar inventario de comparación CU ${fechaComparacionCU}:`, error)
+            return []
+          })
+        : Promise.resolve([]),
+      fetchJson(`/api/inventarios?fecha=${encodeURIComponent(fechaSiguiente)}`, { timeoutMs: 120000 }).catch(error => {
+        console.warn(`No se pudo cargar inventario inicial del día siguiente ${fechaSiguiente}:`, error)
+        return []
+      })
     ])
 
-    if(version!==cargaCostosVersion)return;
-    for(const respuesta of [respuestaActual,respuestaAnterior,respuestaDosDiasAntes]){if(!Array.isArray(respuesta)&&!['data','recordset','rows'].some(k=>Array.isArray(respuesta?.[k])))throw new Error('La API de costos no devolvió una lista válida');}
-    state.registros = normalizarRespuestaLista(respuestaActual)
-    state.registrosAnterior = normalizarRespuestaLista(respuestaAnterior)
-    state.registrosDosDiasAntes = normalizarRespuestaLista(respuestaDosDiasAntes)
+    const costosActuales = normalizarRespuestaLista(respuestaActualCostos)
+    const costosComparacion = normalizarRespuestaLista(respuestaComparacionCostos)
+    const inventariosActuales = normalizarRespuestaLista(respuestaInventarioActual)
+    const inventariosComparacion = normalizarRespuestaLista(respuestaInventarioComparacion)
+    const inventariosSiguiente = normalizarRespuestaLista(respuestaInventarioSiguiente)
+
+    const esBaseFija31May = String(fecha).slice(0, 10) === '2026-05-31'
+
+    // 31/may es base fija: se pinta DIRECTO de CostosCompras, sin mezclar Inventarios
+    // y sin cambiar inventario final con el día siguiente.
+    state.registros = esBaseFija31May
+      ? fusionarCostosConInventarios(costosActuales, [])
+      : fusionarCostosConInventarios(costosActuales, inventariosActuales)
+
+    console.log(
+      'APACHE PREMIUM FINAL FRONT:',
+      state.registros.find(x =>
+        Number(x.id_estacion) === 7 &&
+        Number(x.id_producto) === 2
+      )
+    )
+
+    if (String(fecha).slice(0, 10) > '2026-05-31') {
+      aplicarInventarioInicialDiaSiguiente(state.registros, inventariosSiguiente)
+    }
+
+    state.registrosAnterior = fechaComparacionCU
+      ? fusionarCostosConInventarios(costosComparacion, inventariosComparacion)
+      : []
+    state.registrosDosDiasAntes = []
 
     render()
-    const rows=[...state.registros,...state.registrosAnterior];
-    const conImportes=state.registros.some(r=>numberValue(r.precio_unitario)!==0)||state.registrosAnterior.some(r=>numberValue(r.inventario_final)!==0);
-    const formatoValido=rows.length===0||rows.every(r=>Object.hasOwn(r,'estacion')&&Object.hasOwn(r,'producto')&&Object.hasOwn(r,'precio_unitario')&&Object.hasOwn(r,'inventario_final'));
-    mostrarEstadoCostos(!formatoValido?'La API devolvió columnas distintas de las esperadas; revisa el procedimiento sp_CalcularCostosComprasDia.':conImportes?'Datos consultados correctamente.':rows.length?'La consulta respondió, pero no hay CU del día ni inventario final del día anterior distintos de cero. Selecciona una fecha con capturas.':'No hay registros de costos para la fecha elegida ni para el día anterior.',!formatoValido);
-    notify(conImportes?'Costos cargados':'Consulta terminada sin importes visibles')
+    notify((state.registros.length || state.registrosAnterior.length) ? 'Costos cargados' : 'No hay datos para esa fecha')
   } catch (error) {
-    if(version!==cargaCostosVersion)return;
     console.error('ERROR COSTOS:', error)
     state.registros = []
     state.registrosAnterior = []
     state.registrosDosDiasAntes = []
     render()
-    mostrarEstadoCostos('Error de consulta: '+(error.message||'No se pudieron cargar los costos'),true);
     notify(error.message || 'No se pudieron cargar los costos')
   } finally {
-    if(version===cargaCostosVersion)state.cargando = false
+    state.cargando = false
+  }
+}
+
+async function recalcularCostos() {
+  const fecha = $('#fechaCosto').value || fechaHoyISO()
+  const boton = $('#btnRecalcularCostos')
+
+  try {
+    if (boton) {
+      boton.disabled = true
+      boton.textContent = 'Recalculando...'
+    }
+
+    notify('Recalculando costos...')
+    await fetchJson(`/api/costos/recalcular?fecha=${encodeURIComponent(fecha)}`, { timeoutMs: 120000 })
+    await cargarCostos()
+    notify('Costos recalculados')
+  } catch (error) {
+    console.error('ERROR RECALCULAR COSTOS:', error)
+    notify(error.message || 'No se pudieron recalcular los costos')
+  } finally {
+    if (boton) {
+      boton.disabled = false
+      boton.textContent = 'Recalcular'
+    }
   }
 }
 
@@ -1838,7 +2549,7 @@ function estilosExcel() {
     }
 
     .excel-contenedor {
-      width: 1180px;
+      width: 1360px;
       margin: 0 auto;
       background: #ffffff;
     }
@@ -1870,7 +2581,7 @@ function estilosExcel() {
     }
 
     .reporte-costo {
-      width: 980px;
+      width: 1180px;
       margin: 0 auto;
       background: #ffffff;
       color: #000000;
@@ -1878,55 +2589,54 @@ function estilosExcel() {
     }
 
     .reporte-header {
-      position: relative;
-      display: flex;
+      display: grid;
+      grid-template-columns: 300px 1fr;
       align-items: center;
-      justify-content: center;
       border: 2px solid #000000;
       border-bottom: 0;
-      min-height: 78px;
-      padding: 0 18px;
+      min-height: 108px;
     }
 
     .reporte-logo {
-      position: absolute;
-      left: 18px;
-      top: 50%;
-      transform: translateY(-50%);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 228px;
-      height: 62px;
+      text-align: center;
+      height: 108px;
+      padding: 10px 20px;
     }
 
     .reporte-logo img {
-      width: 228px;
+      width: 270px;
       max-width: 100%;
-      height: 62px;
+      height: 88px;
       object-fit: contain;
     }
 
     .reporte-titulo {
-      width: 100%;
       text-align: center;
       font-family: Georgia, 'Times New Roman', serif;
       color: #000000;
-      line-height: 1.25;
-      padding: 8px 240px 8px 240px;
-      box-sizing: border-box;
+      line-height: 1.15;
+      padding: 10px 14px;
     }
 
     .reporte-titulo h2 {
-      margin: 0 0 6px;
-      font-size: 20px;
-      font-weight: 500;
+      margin: 0 0 5px;
+      font-size: 29px;
+      font-weight: 900;
+      letter-spacing: .035em;
       text-transform: uppercase;
     }
 
-    .reporte-titulo p {
+    .reporte-titulo .reporte-concepto {
+      margin: 0 0 4px;
+      font-size: 22px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .reporte-titulo .reporte-fecha {
       margin: 0;
-      font-size: 19px;
+      font-size: 18px;
+      font-weight: 600;
     }
 
     table {
@@ -1938,15 +2648,15 @@ function estilosExcel() {
       width: 100%;
       table-layout: fixed;
       border: 2px solid #000000;
-      font-size: 14px;
+      font-size: 16px;
       background: #ffffff;
     }
 
     .tabla-imagen th,
     .tabla-imagen td {
       border: 2px solid #000000;
-      padding: 3px 6px;
-      height: 34px;
+      padding: 5px 8px;
+      height: 42px;
       line-height: 1.12;
       color: #000000;
       text-align: center;
@@ -1961,7 +2671,7 @@ function estilosExcel() {
     }
 
     .tabla-imagen .th-estacion {
-      width: 90px;
+      width: 112px;
       background: #ffffff;
     }
 
@@ -1985,15 +2695,15 @@ function estilosExcel() {
 
     .tabla-imagen .th-sub {
       background: #ffffff;
-      font-size: 13px;
-      font-weight: 700;
+      font-size: 15px;
+      font-weight: 800;
     }
 
     .tabla-imagen .td-estacion {
       text-align: center;
-      font-size: 13px;
-      font-weight: 400;
-      width: 90px;
+      font-size: 15px;
+      font-weight: 700;
+      width: 112px;
     }
 
     .tabla-imagen .td-money,
@@ -2012,14 +2722,15 @@ function estilosExcel() {
 
     .tabla-imagen .valor-principal {
       display: block;
-      font-size: 14px;
+      font-size: 16px;
       line-height: 1.05;
+      font-weight: 600;
     }
 
     .tabla-imagen .mini-variacion {
       display: block;
-      margin-top: 2px;
-      font-size: 10px;
+      margin-top: 3px;
+      font-size: 11px;
       line-height: 1.05;
       font-weight: 700;
       color: #3f3f46;
@@ -2041,12 +2752,12 @@ function estilosExcel() {
     }
 
     .tabla-imagen .fila-separador td {
-      height: 20px;
+      height: 22px;
       background: #ffffff;
     }
 
     .tabla-imagen .cambio-grande {
-      background: #fff86a;
+      background: #fff4b8;
     }
 
     .tabla-imagen .seccion-gris {
@@ -2055,8 +2766,9 @@ function estilosExcel() {
 
     .tabla-imagen .variacion-label {
       text-align: left;
-      padding-left: 10px;
-      font-size: 13px;
+      padding-left: 12px;
+      font-size: 15px;
+      font-weight: 700;
     }
 
     .station-grid {
@@ -2282,19 +2994,6 @@ function descargarExcel(html) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function descargarArchivo(blob, nombre) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-
-  link.href = url
-  link.download = nombre
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
 function exportarExcel() {
   if (!state.registros.length && !state.registrosAnterior.length) {
     notify('No hay datos para exportar')
@@ -2305,139 +3004,989 @@ function exportarExcel() {
   notify('Excel generado con tabla principal y tablas ocultas')
 }
 
+function estilosPDFPrincipal() {
+  return `
+    ${estilosExcel()}
 
-function cargarHtmlToImage() {
-  if (window.htmlToImage) return Promise.resolve(window.htmlToImage)
-  if (window.__costosHtmlToImagePromise) return window.__costosHtmlToImagePromise
+    @page {
+      size: letter portrait;
+      margin: .18in;
+    }
 
-  window.__costosHtmlToImagePromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = 'https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js'
-    script.async = true
-    script.onload = () => resolve(window.htmlToImage)
-    script.onerror = () => reject(new Error('No se pudo cargar el generador de imagen'))
-    document.head.appendChild(script)
-  })
+    html,
+    body,
+    .reporte-costo,
+    .tabla-imagen,
+    .tabla-imagen * {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      color-adjust: exact !important;
+    }
 
-  return window.__costosHtmlToImagePromise
+    html,
+    body {
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      overflow: visible;
+    }
+
+    .excel-contenedor {
+      width: 100%;
+      margin: 0;
+    }
+
+    .excel-bloque {
+      margin: 0;
+      page-break-after: auto;
+    }
+
+    .reporte-costo {
+      width: 100%;
+      max-width: 8.14in;
+      min-width: 0;
+      margin: 0 auto;
+    }
+
+    .reporte-header {
+      grid-template-columns: 1.62in 1fr;
+      min-height: .88in;
+    }
+
+    .reporte-logo {
+      height: .88in;
+      padding: .05in .08in;
+    }
+
+    .reporte-logo img {
+      width: 1.46in;
+      height: .72in;
+      object-fit: contain;
+    }
+
+    .reporte-titulo {
+      padding: 5px 8px;
+    }
+
+    .reporte-titulo h2 {
+      margin-bottom: 3px;
+      font-size: 22px;
+      font-weight: 900;
+    }
+
+    .reporte-titulo .reporte-concepto {
+      margin: 0 0 2px;
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .reporte-titulo .reporte-fecha {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .tabla-imagen {
+      width: 100%;
+      font-size: 13px;
+    }
+
+    .tabla-imagen th,
+    .tabla-imagen td {
+      height: 35px;
+      padding: 3px 3px;
+    }
+
+    .tabla-imagen .th-estacion,
+    .tabla-imagen .td-estacion {
+      width: .82in;
+    }
+
+    .tabla-imagen .th-sub,
+    .tabla-imagen .td-estacion,
+    .tabla-imagen .valor-principal {
+      font-size: 13px;
+    }
+
+    .tabla-imagen .mini-variacion {
+      margin-top: 2px;
+      font-size: 8.5px;
+    }
+
+    .tabla-imagen .fila-separador td {
+      height: 17px;
+    }
+
+    .tabla-imagen .th-magna {
+      background: #00e676 !important;
+      box-shadow: inset 0 0 0 1000px #00e676 !important;
+      color: #000000 !important;
+    }
+
+    .tabla-imagen .th-premium {
+      background: #ff7f83 !important;
+      box-shadow: inset 0 0 0 1000px #ff7f83 !important;
+      color: #000000 !important;
+    }
+
+    .tabla-imagen .th-diesel {
+      background: #9a9a9a !important;
+      box-shadow: inset 0 0 0 1000px #9a9a9a !important;
+      color: #ffffff !important;
+    }
+
+    .tabla-imagen .cambio-grande {
+      background: #fff4b8 !important;
+      box-shadow: inset 0 0 0 1000px #fff4b8 !important;
+    }
+
+    .tabla-imagen .seccion-gris {
+      background: #c9c7c7 !important;
+      box-shadow: inset 0 0 0 1000px #c9c7c7 !important;
+    }
+  `
 }
 
-function blobDesdeDataUrl(dataUrl) {
-  const partes = String(dataUrl).split(',')
-  const mime = (partes[0].match(/:(.*?);/) || [])[1] || 'image/png'
-  const binario = atob(partes[1] || '')
-  const bytes = new Uint8Array(binario.length)
+function generarPDFPrincipal() {
+  const principal = $('#reportePrincipal')
 
-  for (let i = 0; i < binario.length; i += 1) {
-    bytes[i] = binario.charCodeAt(i)
-  }
-
-  return new Blob([bytes], { type: mime })
-}
-
-function esperar(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms))
-}
-
-async function esperarImagenes(root) {
-  const imagenes = $$('img', root).filter(img => !img.complete)
-  if (!imagenes.length) return
-
-  await Promise.all(imagenes.map(img => new Promise(resolve => {
-    const listo = () => resolve()
-    img.addEventListener('load', listo, { once: true })
-    img.addEventListener('error', listo, { once: true })
-  })))
-}
-
-function crearNodoCaptura() {
-  const origen = $('#reportePrincipal .reporte-costo') || $('#reportePrincipal')
-
-  if (!origen) {
-    throw new Error('No se encontró la tabla principal')
-  }
-
-  const wrapper = document.createElement('div')
-  wrapper.className = 'captura-tabla'
-
-  const clon = origen.cloneNode(true)
-  wrapper.appendChild(clon)
-  document.body.appendChild(wrapper)
-
-  return { wrapper, clon }
-}
-
-async function generarImagenTablaPrincipal() {
-  const htmlToImage = await cargarHtmlToImage()
-  const { wrapper, clon } = crearNodoCaptura()
-
-  try {
-    await esperarImagenes(clon)
-    await esperar(120)
-
-    const dataUrl = await htmlToImage.toPng(clon, {
-      backgroundColor: '#ffffff',
-      cacheBust: true,
-      pixelRatio: 2,
-      canvasWidth: 1120,
-      width: 1120,
-      skipAutoScale: true
-    })
-
-    return blobDesdeDataUrl(dataUrl)
-  } finally {
-    wrapper.remove()
-  }
-}
-
-async function copiarImagen() {
-  if (!state.registros.length && !state.registrosAnterior.length) {
-    notify('No hay datos para copiar')
+  if (!principal || (!state.registros.length && !state.registrosAnterior.length)) {
+    notify('No hay tabla principal para imprimir')
     return
   }
 
-  const boton = $('#btnCopiarImagen')
-  const original = boton ? boton.textContent : 'Copiar imagen WhatsApp'
+  const ventana = window.open('', '_blank')
+
+  if (!ventana) {
+    notify('Permite ventanas emergentes para generar el PDF')
+    return
+  }
+
+  const contenido = rutasAbsolutasExcel(principal.innerHTML)
+
+  ventana.document.open()
+  ventana.document.write(`
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+      <meta charset="UTF-8">
+      <title>GRUPO ARY GASOLINERAS - Costo Promedio ${escaparHTML(state.fecha)}</title>
+      <style>${estilosPDFPrincipal()}</style>
+    </head>
+    <body>
+      <div class="excel-contenedor">
+        <div class="excel-bloque">
+          ${contenido}
+        </div>
+      </div>
+    </body>
+    </html>
+  `)
+  ventana.document.close()
+
+  let impreso = false
+
+  const imprimir = () => {
+    if (impreso) return
+    impreso = true
+    ventana.focus()
+    ventana.print()
+  }
+
+  setTimeout(imprimir, 700)
+}
+
+async function cargarRegistrosExcelFecha(fecha) {
+  const fechaSiguiente = fechaMasDiasISO(fecha, 1)
+
+  const [respuestaCostos, respuestaInventario, respuestaInventarioSiguiente] = await Promise.all([
+    fetchJson(`/api/costos/compras?fecha=${encodeURIComponent(fecha)}`, { timeoutMs: 180000 }).catch(error => {
+      console.warn(`No se pudieron cargar costos para Excel ${fecha}:`, error)
+      return []
+    }),
+    fetchJson(`/api/inventarios?fecha=${encodeURIComponent(fecha)}`, { timeoutMs: 120000 }).catch(error => {
+      console.warn(`No se pudo cargar inventario para Excel ${fecha}:`, error)
+      return []
+    }),
+    fetchJson(`/api/inventarios?fecha=${encodeURIComponent(fechaSiguiente)}`, { timeoutMs: 120000 }).catch(error => {
+      console.warn(`No se pudo cargar inventario siguiente para Excel ${fechaSiguiente}:`, error)
+      return []
+    })
+  ])
+
+  const costos = normalizarRespuestaLista(respuestaCostos)
+  const inventarios = normalizarRespuestaLista(respuestaInventario)
+  const inventariosSiguiente = normalizarRespuestaLista(respuestaInventarioSiguiente)
+  const esBaseFija31May = String(fecha).slice(0, 10) === '2026-05-31'
+
+  const registros = esBaseFija31May
+    ? fusionarCostosConInventarios(costos, [])
+    : fusionarCostosConInventarios(costos, inventarios)
+
+  if (String(fecha).slice(0, 10) > '2026-05-31') {
+    aplicarInventarioInicialDiaSiguiente(registros, inventariosSiguiente)
+  }
+
+  return registros
+}
+
+function ordenarGruposExcelRango(grupos) {
+  const ordenEstaciones = ORDEN_ESTACIONES.filter(nombre => !nombre.startsWith('__SEPARADOR'))
+  const indiceEstacion = nombre => {
+    const index = ordenEstaciones.indexOf(nombre)
+    return index >= 0 ? index : ordenEstaciones.length + 1
+  }
+
+  return grupos.sort((a, b) => {
+    const porEstacion = indiceEstacion(a.estacion) - indiceEstacion(b.estacion)
+    if (porEstacion !== 0) return porEstacion
+
+    const porProducto = PRODUCTOS.indexOf(a.producto) - PRODUCTOS.indexOf(b.producto)
+    if (porProducto !== 0) return porProducto
+
+    return a.estacion.localeCompare(b.estacion, 'es')
+  })
+}
+
+function agruparRegistrosExcelRango(dias) {
+  const mapa = new Map()
+
+  dias.forEach(dia => {
+    dia.registros.forEach(row => {
+      const estacion = nombreEstacionCorto(row.estacion, row.id_estacion)
+      const producto = productoKey(row.producto)
+      const llave = `${estacion}|${producto}`
+
+      if (!mapa.has(llave)) {
+        mapa.set(llave, {
+          estacion,
+          nombreEstacion: row.estacion || estacion,
+          producto,
+          filas: []
+        })
+      }
+
+      mapa.get(llave).filas.push({
+        fecha: dia.fecha,
+        row
+      })
+    })
+  })
+
+  return ordenarGruposExcelRango(Array.from(mapa.values()))
+}
+
+function estilosExcelRango() {
+  return `
+    body {
+      margin: 0;
+      background: #ffffff;
+      color: #000000;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    .excel-rango-contenedor {
+      width: 1180px;
+      margin: 0 auto;
+      background: #ffffff;
+    }
+
+    .excel-tabla-bloque {
+      margin: 0 0 28px;
+      page-break-after: always;
+    }
+
+    .excel-tabla-bloque:last-child {
+      page-break-after: auto;
+    }
+
+    .excel-tabla-titulo {
+      border: 2px solid #000000;
+      border-bottom: 0;
+      text-align: center;
+      background: #ffffff;
+      padding: 8px;
+      line-height: 1.25;
+    }
+
+    .excel-tabla-titulo h2,
+    .excel-tabla-titulo h3,
+    .excel-tabla-titulo p {
+      margin: 0;
+    }
+
+    .excel-tabla-titulo h2 {
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .excel-tabla-titulo h3 {
+      margin-top: 3px;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .excel-tabla-titulo p {
+      margin-top: 4px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .excel-rango-tabla {
+      width: 100%;
+      border-collapse: collapse;
+      border: 2px solid #000000;
+      table-layout: fixed;
+      font-size: 12px;
+    }
+
+    .excel-rango-tabla th,
+    .excel-rango-tabla td {
+      border: 1px solid #000000;
+      padding: 5px 6px;
+      text-align: center;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    .excel-rango-tabla th {
+      background: #000000;
+      color: #ffffff;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .excel-rango-tabla td.numero {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .excel-rango-tabla td.fecha {
+      text-align: left;
+      font-weight: 700;
+    }
+  `
+}
+
+function construirHTMLExcelRango(dias, desde, hasta) {
+  const grupos = agruparRegistrosExcelRango(dias)
+  const periodo = desde === hasta
+    ? fechaLarga(desde)
+    : `Del ${fechaLarga(desde)} al ${fechaLarga(hasta)}`
+
+  const tablas = grupos.map(grupo => {
+    const filas = grupo.filas
+      .sort((a, b) => a.fecha.localeCompare(b.fecha))
+      .map(item => {
+        const row = item.row
+        const inventario = numberValue(row.inventario_tabla) > 0
+          ? numberValue(row.inventario_tabla)
+          : numberValue(row.inventario_mostrado) > 0
+            ? numberValue(row.inventario_mostrado)
+            : numberValue(row.inventario_final)
+
+        const tieneCompra = numberValue(row.litros_compra) > 0
+        const tieneVenta = numberValue(row.venta) > 0
+        const concepto = tieneCompra && tieneVenta
+          ? 'COMPRA / VENTA'
+          : tieneCompra
+            ? 'COMPRA'
+            : 'VENTA'
+
+        return `
+          <tr>
+            <td class="fecha">${escaparHTML(fechaLarga(item.fecha))}</td>
+            <td>${concepto}</td>
+            <td class="numero">${tieneCompra ? litros(row.litros_compra) : ''}</td>
+            <td class="numero">${litros(row.venta)}</td>
+            <td class="numero">${litros(inventario)}</td>
+            <td class="numero">${tieneCompra ? dinero(row.entrada, 2) : ''}</td>
+            <td class="numero">${dinero(row.salida, 2)}</td>
+            <td class="numero">${dinero(row.existencia, 2)}</td>
+            <td class="numero">${tieneCompra ? costo2(valorPrecioUnitario(row)) : ''}</td>
+            <td class="numero">${costo2(row.costo_promedio)}</td>
+          </tr>
+        `
+      })
+      .join('')
+
+    return `
+      <section class="excel-tabla-bloque">
+        <div class="excel-tabla-titulo">
+          <h2>${escaparHTML(grupo.nombreEstacion)}</h2>
+          <h3>${escaparHTML(PRODUCTO_LABEL[grupo.producto] || grupo.producto)}</h3>
+          <p>${escaparHTML(periodo)}</p>
+        </div>
+
+        <table class="excel-rango-tabla">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Concepto</th>
+              <th>Entrada unidades</th>
+              <th>Salida unidades</th>
+              <th>Existencia unidades</th>
+              <th>Entrada $</th>
+              <th>Salida $</th>
+              <th>Existencia $</th>
+              <th>CU</th>
+              <th>Costo promedio</th>
+            </tr>
+          </thead>
+          <tbody>${filas}</tbody>
+        </table>
+      </section>
+    `
+  }).join('')
+
+  return `
+    <html>
+      <head>
+        <meta charset="UTF-8">
+        <style>${estilosExcelRango()}</style>
+      </head>
+      <body>
+        <div class="excel-rango-contenedor">
+          ${tablas}
+        </div>
+      </body>
+    </html>
+  `
+}
+
+function descargarExcelRango(html, desde, hasta) {
+  const blob = new Blob(['\ufeff', html], { type: 'application/vnd.ms-excel;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+
+  link.href = url
+  link.download = `costos_detalle_${desde}_a_${hasta}.xls`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+
+function escaparXMLExcel(valor) {
+  return String(valor ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;')
+}
+
+function nombreHojaExcelMultiHoja(estacion, producto) {
+  const nombres = {
+    'ARY I': {
+      MAGNA: 'I MAGNA',
+      PREMIUM: 'I PREMIUM',
+      DIESEL: 'I DIESEL'
+    },
+    'ARY II': {
+      MAGNA: 'II MAGNA',
+      PREMIUM: 'II PREMIUM',
+      DIESEL: 'II DIESEL'
+    },
+    'ARY III': {
+      MAGNA: 'MAGNA III',
+      PREMIUM: 'PREMIUM III',
+      DIESEL: 'DIESEL III'
+    },
+    'ARY IV': {
+      MAGNA: 'IV MAGNA',
+      PREMIUM: 'IV PREMIUM',
+      DIESEL: 'DIESEL IV'
+    },
+    'ARY V': {
+      MAGNA: 'V MAGNA',
+      PREMIUM: 'V PREMIUM',
+      DIESEL: 'V DIESEL'
+    },
+    'ARY VI': {
+      MAGNA: 'VI MAGNA',
+      PREMIUM: 'VI PREMIUM',
+      DIESEL: 'VI DIESEL'
+    },
+    APACHE: {
+      MAGNA: 'APACHE MAGNA',
+      PREMIUM: 'APACHE PREMIUM',
+      DIESEL: 'APACHE DIESEL'
+    }
+  }
+
+  const sugerido = nombres[estacion]?.[producto] || `${estacion} ${producto}`
+  return String(sugerido)
+    .replace(/[\\\/\?\*\[\]\:]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 31) || 'Hoja'
+}
+
+function ordenarGruposExcelMultiHoja(grupos) {
+  const ordenEstacion = {
+    'ARY I': 1,
+    'ARY II': 2,
+    'ARY III': 3,
+    'ARY IV': 4,
+    'ARY V': 5,
+    'ARY VI': 6,
+    APACHE: 7
+  }
+
+  const ordenProducto = {
+    MAGNA: 1,
+    PREMIUM: 2,
+    DIESEL: 3
+  }
+
+  return [...grupos].sort((a, b) => {
+    const ea = ordenEstacion[a.estacion] ?? 999
+    const eb = ordenEstacion[b.estacion] ?? 999
+
+    if (ea !== eb) return ea - eb
+
+    const pa = ordenProducto[a.producto] ?? 999
+    const pb = ordenProducto[b.producto] ?? 999
+
+    if (pa !== pb) return pa - pb
+
+    return nombreHojaExcelMultiHoja(a.estacion, a.producto)
+      .localeCompare(nombreHojaExcelMultiHoja(b.estacion, b.producto), 'es')
+  })
+}
+
+function estiloTituloExcelMultiHoja(producto) {
+  if (producto === 'MAGNA') return 'TituloMagna'
+  if (producto === 'PREMIUM') return 'TituloPremium'
+  if (producto === 'DIESEL') return 'TituloDiesel'
+  return 'TituloDefault'
+}
+
+function celdaXMLExcel(valor, tipo = 'String', estilo = '') {
+  const atributoEstilo = estilo ? ` ss:StyleID="${estilo}"` : ''
+
+  if (valor === null || valor === undefined || valor === '') {
+    return `<Cell${atributoEstilo}/>`
+  }
+
+  if (tipo === 'Number') {
+    return `<Cell${atributoEstilo}><Data ss:Type="Number">${Number(valor)}</Data></Cell>`
+  }
+
+  if (tipo === 'DateTime') {
+    return `<Cell${atributoEstilo}><Data ss:Type="DateTime">${escaparXMLExcel(valor)}</Data></Cell>`
+  }
+
+  return `<Cell${atributoEstilo}><Data ss:Type="String">${escaparXMLExcel(valor)}</Data></Cell>`
+}
+
+function movimientosExcelMultiHoja(grupo) {
+  const movimientos = []
+
+  const filasOrdenadas = [...grupo.filas]
+    .sort((a, b) => b.fecha.localeCompare(a.fecha))
+
+  filasOrdenadas.forEach(item => {
+    const row = item.row
+    const inventarioFinal = numberValue(row.inventario_tabla) > 0
+      ? numberValue(row.inventario_tabla)
+      : numberValue(row.inventario_mostrado) > 0
+        ? numberValue(row.inventario_mostrado)
+        : numberValue(row.inventario_final)
+
+    const compra = numberValue(row.litros_compra)
+    const venta = numberValue(row.venta)
+    const entradaPesos = numberValue(row.entrada)
+    const salidaPesos = numberValue(row.salida)
+    const existenciaPesos = numberValue(row.existencia)
+    const cu = valorPrecioUnitario(row)
+    const costoPromedio = numberValue(row.costo_promedio)
+
+    // Igual que el Excel de referencia:
+    // si el mismo día hubo venta y compra, se muestran dos renglones.
+    // VENTA aparece primero y COMPRA debajo.
+    if (venta > 0 || compra <= 0) {
+      movimientos.push({
+        fecha: item.fecha,
+        concepto: 'VENTA',
+        entradaUnidades: '',
+        salidaUnidades: venta > 0 ? venta : '',
+        existenciaUnidades: inventarioFinal,
+        entradaPesos: '',
+        salidaPesos: salidaPesos > 0 ? salidaPesos : '',
+        existenciaPesos,
+        cu: '',
+        costoPromedio
+      })
+    }
+
+    if (compra > 0) {
+      movimientos.push({
+        fecha: item.fecha,
+        concepto: 'COMPRA',
+        entradaUnidades: compra,
+        salidaUnidades: '',
+        // Existencia intermedia después de compra y antes de la venta.
+        existenciaUnidades: inventarioFinal + venta,
+        entradaPesos: entradaPesos > 0 ? entradaPesos : '',
+        salidaPesos: '',
+        // Existencia intermedia en pesos antes de descontar la salida.
+        existenciaPesos: existenciaPesos + salidaPesos,
+        cu: cu > 0 ? cu : '',
+        costoPromedio
+      })
+    }
+  })
+
+  return movimientos
+}
+
+function construirXMLExcelMultiHoja(dias, desde, hasta) {
+  const grupos = ordenarGruposExcelMultiHoja(agruparRegistrosExcelRango(dias))
+  const usados = new Set()
+
+  const hojas = grupos.map(grupo => {
+    let nombreHoja = nombreHojaExcelMultiHoja(grupo.estacion, grupo.producto)
+    let baseNombre = nombreHoja
+    let consecutivo = 2
+
+    while (usados.has(nombreHoja.toUpperCase())) {
+      const sufijo = ` ${consecutivo}`
+      nombreHoja = `${baseNombre.slice(0, 31 - sufijo.length)}${sufijo}`
+      consecutivo++
+    }
+
+    usados.add(nombreHoja.toUpperCase())
+
+    const movimientos = movimientosExcelMultiHoja(grupo)
+    const estiloTitulo = estiloTituloExcelMultiHoja(grupo.producto)
+    const anios = [...new Set(grupo.filas.map(item => String(item.fecha).slice(0, 4)).filter(Boolean))]
+    const textoAnio = anios.length === 1 ? anios[0] : `${String(desde).slice(0, 4)}-${String(hasta).slice(0, 4)}`
+
+    const filasXML = movimientos.map(mov => {
+      const fechaDateTime = `${mov.fecha}T00:00:00.000`
+
+      return `
+        <Row>
+          ${celdaXMLExcel(fechaDateTime, 'DateTime', 'Fecha')}
+          ${celdaXMLExcel(mov.concepto, 'String', 'TextoCentro')}
+          ${celdaXMLExcel(mov.entradaUnidades, mov.entradaUnidades === '' ? 'String' : 'Number', 'Entero')}
+          ${celdaXMLExcel(mov.salidaUnidades, mov.salidaUnidades === '' ? 'String' : 'Number', 'Entero')}
+          ${celdaXMLExcel(mov.existenciaUnidades, 'Number', 'Entero')}
+          ${celdaXMLExcel(mov.entradaPesos, mov.entradaPesos === '' ? 'String' : 'Number', 'Moneda')}
+          ${celdaXMLExcel(mov.salidaPesos, mov.salidaPesos === '' ? 'String' : 'Number', 'Moneda')}
+          ${celdaXMLExcel(mov.existenciaPesos, 'Number', 'Moneda')}
+          ${celdaXMLExcel(mov.cu, mov.cu === '' ? 'String' : 'Number', 'Decimal2')}
+          ${celdaXMLExcel(mov.costoPromedio, 'Number', 'Decimal2')}
+        </Row>
+      `
+    }).join('')
+
+    return `
+      <Worksheet ss:Name="${escaparXMLExcel(nombreHoja)}">
+        <Table>
+          <Column ss:Width="78"/>
+          <Column ss:Width="84"/>
+          <Column ss:Width="92"/>
+          <Column ss:Width="92"/>
+          <Column ss:Width="104"/>
+          <Column ss:Width="92"/>
+          <Column ss:Width="92"/>
+          <Column ss:Width="104"/>
+          <Column ss:Width="62"/>
+          <Column ss:Width="92"/>
+
+          <Row ss:Height="25">
+            <Cell ss:MergeAcross="9" ss:StyleID="${estiloTitulo}">
+              <Data ss:Type="String">${escaparXMLExcel(grupo.nombreEstacion || grupo.estacion)}</Data>
+            </Cell>
+          </Row>
+
+          <Row ss:Height="22">
+            <Cell ss:MergeAcross="9" ss:StyleID="${estiloTitulo}">
+              <Data ss:Type="String">INVENTARIOS DE GASOLINA</Data>
+            </Cell>
+          </Row>
+
+          <Row ss:Height="22">
+            <Cell ss:MergeAcross="9" ss:StyleID="${estiloTitulo}">
+              <Data ss:Type="String">${escaparXMLExcel(PRODUCTO_LABEL[grupo.producto] || grupo.producto)} ${escaparXMLExcel(textoAnio)}</Data>
+            </Cell>
+          </Row>
+
+          <Row ss:Height="8">
+            <Cell ss:MergeAcross="9"/>
+          </Row>
+
+          <Row ss:Height="34">
+            <Cell ss:StyleID="Encabezado"><Data ss:Type="String">FECHA</Data></Cell>
+            <Cell ss:StyleID="Encabezado"><Data ss:Type="String">CONCEPTO</Data></Cell>
+            <Cell ss:StyleID="Encabezado"><Data ss:Type="String">ENTRADA UNIDADES</Data></Cell>
+            <Cell ss:StyleID="Encabezado"><Data ss:Type="String">SALIDA UNIDADES</Data></Cell>
+            <Cell ss:StyleID="Encabezado"><Data ss:Type="String">EXISTENCIA UNIDADES</Data></Cell>
+            <Cell ss:StyleID="Encabezado"><Data ss:Type="String">ENTRADA $</Data></Cell>
+            <Cell ss:StyleID="Encabezado"><Data ss:Type="String">SALIDA $</Data></Cell>
+            <Cell ss:StyleID="Encabezado"><Data ss:Type="String">EXISTENCIA $</Data></Cell>
+            <Cell ss:StyleID="Encabezado"><Data ss:Type="String">CU</Data></Cell>
+            <Cell ss:StyleID="Encabezado"><Data ss:Type="String">COSTO PROMEDIO</Data></Cell>
+          </Row>
+
+          ${filasXML}
+        </Table>
+
+        <WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">
+          <FreezePanes/>
+          <FrozenNoSplit/>
+          <SplitHorizontal>5</SplitHorizontal>
+          <TopRowBottomPane>5</TopRowBottomPane>
+          <ActivePane>2</ActivePane>
+          <ProtectObjects>False</ProtectObjects>
+          <ProtectScenarios>False</ProtectScenarios>
+        </WorksheetOptions>
+      </Worksheet>
+    `
+  }).join('')
+
+  return `<?xml version="1.0"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook
+  xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+  xmlns:o="urn:schemas-microsoft-com:office:office"
+  xmlns:x="urn:schemas-microsoft-com:office:excel"
+  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"
+  xmlns:html="http://www.w3.org/TR/REC-html40">
+
+  <DocumentProperties xmlns="urn:schemas-microsoft-com:office:office">
+    <Author>Grupo ARY Gasolineras</Author>
+    <Title>Costos detallados por estación y producto</Title>
+  </DocumentProperties>
+
+  <Styles>
+    <Style ss:ID="Default" ss:Name="Normal">
+      <Alignment ss:Vertical="Center"/>
+      <Borders/>
+      <Font ss:FontName="Arial" x:Family="Swiss" ss:Size="10"/>
+      <Interior/>
+      <NumberFormat/>
+      <Protection/>
+    </Style>
+
+    <Style ss:ID="TituloDefault">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#334155" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="TituloMagna">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#00B050" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="TituloPremium">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#C00000" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="TituloDiesel">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#000000" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="TituloAry1">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#16A34A" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="TituloAry2">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#EF4444" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="TituloAry3">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#A855F7" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="TituloAry4">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#F97316" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="TituloAry5">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#3B82F6" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="TituloAry6">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="12" ss:Bold="1" ss:Color="#1F2937"/>
+      <Interior ss:Color="#FDE047" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="TituloApache">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Font ss:FontName="Arial" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#BE123C" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="Encabezado">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center" ss:WrapText="1"/>
+      <Borders>
+        <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/>
+        <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1"/>
+        <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1"/>
+        <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1"/>
+      </Borders>
+      <Font ss:FontName="Arial" ss:Size="10" ss:Bold="1" ss:Color="#FFFFFF"/>
+      <Interior ss:Color="#000000" ss:Pattern="Solid"/>
+    </Style>
+
+    <Style ss:ID="TextoCentro">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Borders>
+        <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+      </Borders>
+    </Style>
+
+    <Style ss:ID="Fecha">
+      <Alignment ss:Horizontal="Center" ss:Vertical="Center"/>
+      <Borders>
+        <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+      </Borders>
+      <NumberFormat ss:Format="dd-mmm-yy"/>
+    </Style>
+
+    <Style ss:ID="Entero">
+      <Alignment ss:Horizontal="Right" ss:Vertical="Center"/>
+      <Borders>
+        <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+      </Borders>
+      <NumberFormat ss:Format="#,##0"/>
+    </Style>
+
+    <Style ss:ID="Moneda">
+      <Alignment ss:Horizontal="Right" ss:Vertical="Center"/>
+      <Borders>
+        <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+      </Borders>
+      <NumberFormat ss:Format="$#,##0.00"/>
+    </Style>
+
+    <Style ss:ID="Decimal2">
+      <Alignment ss:Horizontal="Right" ss:Vertical="Center"/>
+      <Borders>
+        <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Left" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+        <Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#000000"/>
+      </Borders>
+      <NumberFormat ss:Format="0.00"/>
+    </Style>
+  </Styles>
+
+  ${hojas}
+</Workbook>`
+}
+
+function descargarExcelMultiHoja(xml, desde, hasta) {
+  const blob = new Blob(['\ufeff', xml], {
+    type: 'application/vnd.ms-excel;charset=utf-8;'
+  })
+
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+
+  link.href = url
+  link.download = `costos_por_producto_${desde}_a_${hasta}.xls`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+
+async function exportarExcelRango() {
+  const desde = $('#fechaDesdeExcel')?.value || state.fecha
+  const hasta = $('#fechaHastaExcel')?.value || state.fecha
+  const estacionSeleccionada = $('#estacionExcel')?.value || 'TODAS'
+  const fechas = fechasRangoISO(desde, hasta)
+  const boton = $('#btnExportarExcel')
+
+  if (!fechas.length) {
+    notify('El rango de fechas no es válido')
+    return
+  }
 
   try {
     if (boton) {
       boton.disabled = true
-      boton.textContent = 'Copiando...'
+      boton.textContent = 'Generando Excel...'
     }
 
-    const blobPng = await generarImagenTablaPrincipal()
+    const dias = []
 
-    if (!blobPng) {
-      throw new Error('No se pudo generar la imagen')
+    for (let i = 0; i < fechas.length; i++) {
+      const fecha = fechas[i]
+      notify(`Preparando Excel ${i + 1} de ${fechas.length}`)
+      const registros = await cargarRegistrosExcelFecha(fecha)
+      const registrosEstacion = estacionSeleccionada === 'TODAS'
+        ? registros
+        : registros.filter(row => nombreEstacionCorto(row.estacion, row.id_estacion) === estacionSeleccionada)
+
+      dias.push({ fecha, registros: registrosEstacion })
     }
 
-    if (navigator.clipboard && window.ClipboardItem && window.isSecureContext) {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          'image/png': blobPng
-        })
-      ])
-      notify('Imagen copiada. Ya la puedes pegar en WhatsApp')
+    const totalRegistros = dias.reduce((total, dia) => total + dia.registros.length, 0)
+
+    if (!totalRegistros) {
+      notify(estacionSeleccionada === 'TODAS'
+        ? 'No hay datos en el rango seleccionado'
+        : `No hay datos para ${estacionSeleccionada} en el rango seleccionado`)
       return
     }
 
-    descargarArchivo(blobPng, `costo_promedio_${state.fecha}.png`)
-    notify('Tu navegador no permite copiar directo. Se descargó la imagen')
+    descargarExcelMultiHoja(construirXMLExcelMultiHoja(dias, desde, hasta), desde, hasta)
+    notify('Excel multihoja por estación y producto generado')
   } catch (error) {
-    console.error('ERROR COPIAR IMAGEN:', error)
-    notify(error.message || 'No se pudo copiar la imagen')
+    console.error('ERROR EXPORTAR EXCEL RANGO:', error)
+    notify(error.message || 'No se pudo generar el Excel')
   } finally {
     if (boton) {
       boton.disabled = false
-      boton.textContent = original
+      boton.textContent = 'Exportar Excel'
     }
   }
 }
 
 function enlazarEventos() {
   $('#btnCargarCostos').addEventListener('click', cargarCostos)
-  $('#btnExportarExcel').addEventListener('click', exportarExcel)
-  $('#btnCopiarImagen').addEventListener('click', copiarImagen)
+  $('#btnPDFCostos').addEventListener('click', generarPDFPrincipal)
+  $('#btnExportarExcel').addEventListener('click', exportarExcelRango)
   $('#btnToggleDetalle').addEventListener('click', () => {
     state.mostrarDetalle = !state.mostrarDetalle
     render()
@@ -2449,13 +3998,20 @@ function enlazarEventos() {
 }
 
 async function iniciarCostos() {
-  state.fecha = fechaHoyISO()
+  state.fecha = fechaMasDiasISO(fechaHoyISO(), -1)
   inyectarEstilos()
   crearLayout()
   crearMenuLateral()
   enlazarEventos()
   render()
-  await cargarCostos()
+  const reporte = $('#reportePrincipal')
+  if (reporte) {
+    reporte.innerHTML = `
+      <div class="mensaje-reporte">
+        Selecciona una fecha y presiona Cargar fecha. El 31/may/2026 no se recalcula, solo se consulta.
+      </div>
+    `
+  }
 }
 
 if (document.readyState === 'loading') {
