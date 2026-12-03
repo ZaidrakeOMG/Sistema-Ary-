@@ -14,6 +14,9 @@ const paths=Object.freeze({
  logout:'M10 3H4v18h6 M10 12h11 M17 8l4 4-4 4',
  arrow:'M7 17 17 7 M7 7h10v10',
  chevron:'m6 9 6 6 6-6',
+ moon:'M20 15a8 8 0 0 1-11-11 9 9 0 1 0 11 11z',
+ sun:'M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2 M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10',
+ monitor:'M3 4h18v13H3z M8 21h8 M12 17v4',
  search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6',
 });
 const moduleIcons=Object.freeze({'examen':'exam','capacitacion-nuevos':'training','revision-encargados':'review','evaluacion-promotores':'people','auditoria-estacion':'audit','inventarios-combustible':'fuel'});

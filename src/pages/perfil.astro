@@ -1,4 +1,40 @@
 ---
-import Shell from '../layouts/Shell.astro';const u=Astro.locals.user;
+import Shell from '../layouts/Shell.astro';
+import Icon from '../components/Icon.astro';
+import {modules,canUse,modulePath} from '../lib/modules.mjs';
+import {iconForModule} from '../lib/icons.mjs';
+const u=Astro.locals.user;
+const allowed=modules.filter(m=>canUse(u,m));
+const themes=[{id:'light',name:'Claro',icon:'sun',desc:'Luminoso y limpio'},{id:'dark',name:'Oscuro',icon:'moon',desc:'Contraste nocturno'},{id:'system',name:'Sistema',icon:'monitor',desc:'Sigue tu dispositivo'}];
 ---
-<Shell title="Mi perfil"><section class="content"><div class="section-head"><div><span class="eyebrow">MI CUENTA</span><h1>Personaliza tu perfil</h1><p>Tu identidad dentro de Sistema ARY.</p></div></div><article class="user-card" style="max-width:620px"><div style="display:flex;gap:20px;align-items:center;margin-bottom:20px">{u.foto?<img src={'/api/foto/'+u.id} alt="Foto de perfil" style="width:100px;height:100px;object-fit:cover;border-radius:50%"/>:<div class="avatar" style="width:100px;height:100px;font-size:36px">{u.nombre.slice(0,1)}</div>}<div><h2>{u.nombre}</h2><p>{u.correo}</p><span class="tag">{u.rol}</span></div></div><form id="profile" enctype="multipart/form-data"><input type="hidden" name="action" value="perfil"/><label>Nombre completo<input name="nombre" value={u.nombre} maxlength="150" required/></label><label>Fotografía (JPG, PNG o WebP; hasta 2 MB)<input id="foto-file" name="foto" type="file" accept="image/jpeg,image/png,image/webp"/></label><label><input type="checkbox" name="remove" value="1"/> Quitar foto</label><img id="preview-photo" alt="Vista previa de fotografía" hidden style="width:110px;height:110px;object-fit:cover;border-radius:50%"/><button class="primary" type="submit">Guardar perfil</button><p id="status" role="status"></p></form></article></section></Shell><style>#profile{display:grid;gap:16px}#profile>label{display:grid;gap:7px}#profile input:not([type=checkbox]){padding:12px;border:1px solid #e1d5df;border-radius:9px;max-width:100%}</style><script>const file=document.querySelector<HTMLInputElement>('#foto-file');const preview=document.querySelector<HTMLImageElement>('#preview-photo');let photoURL='';file?.addEventListener('change',()=>{if(photoURL)URL.revokeObjectURL(photoURL);const f=file.files?.[0];if(!preview)return;if(f&&f.size<=2*1024*1024){photoURL=URL.createObjectURL(f);preview.src=photoURL;preview.hidden=false;}else{preview.hidden=true;}});const form=document.querySelector<HTMLFormElement>('#profile');form?.addEventListener('submit',async e=>{e.preventDefault();const s=document.getElementById('status');if(!form||!s)return;if(file?.files?.[0]&&file.files[0].size>2*1024*1024){s.textContent='Selecciona una foto de máximo 2 MB.';return;}s.textContent='Guardando...';try{const r=await fetch('/api/colaboracion',{method:'POST',body:new FormData(form)});if(r.ok)location.reload();else s.textContent=(await r.json()).error}catch{s.textContent='No fue posible guardar.'}})</script>
+<Shell title="Mi perfil">
+ <section class="content ary-profile">
+  <div class="profile-cover"><div><span class="eyebrow">CENTRO DE CUENTA</span><h1>Mi espacio.</h1><p>Personaliza tu identidad y experiencia en Sistema ARY.</p></div><div class="profile-cover-icon"><Icon name="user"/></div></div>
+  <div class="profile-grid">
+   <article class="user-card profile-identity">
+    {u.foto?<img class="profile-avatar" src={'/api/foto/'+u.id} alt="Foto de perfil"/>:<div class="profile-avatar avatar">{u.nombre?.slice(0,1)||'A'}</div>}
+    <h2>{u.nombre}</h2><p>{u.correo}</p><span class="tag">{u.rol}</span>
+    <hr/><div class="profile-detail"><Icon name="audit"/><div><b>Cuenta interna</b><small>Acceso administrado por Grupo ARY</small></div></div>
+    <div class="profile-detail"><Icon name="tools"/><div><b>{allowed.length} aplicaciones autorizadas</b><small>Según tus permisos actuales</small></div></div>
+   </article>
+   <div class="profile-settings">
+    <article class="user-card"><div class="profile-heading"><Icon name="user"/><div><h2>Datos personales</h2><p>Actualiza tu nombre y fotografía.</p></div></div>
+     <form id="profile" enctype="multipart/form-data">
+      <input type="hidden" name="action" value="perfil"/>
+      <label>Nombre completo<input name="nombre" value={u.nombre} maxlength="150" required autocomplete="name"/></label>
+      <label>Fotografía de perfil <small>JPG, PNG o WebP · máximo 2 MB</small><input id="foto-file" name="foto" type="file" accept="image/jpeg,image/png,image/webp"/></label>
+      <label class="profile-check"><input type="checkbox" name="remove" value="1"/> Quitar foto actual</label>
+      <img id="preview-photo" alt="Vista previa de fotografía" hidden class="profile-preview"/>
+      <button class="primary" type="submit">Guardar perfil</button><p id="status" role="status"></p>
+     </form>
+    </article>
+    <article class="user-card"><div class="profile-heading"><Icon name="moon"/><div><h2>Apariencia</h2><p>Elige el tema del portal. Se guarda en este navegador.</p></div></div>
+     <div class="theme-options" role="group" aria-label="Tema del portal">{themes.map(t=><button type="button" class="theme-option" data-ary-theme-choice={t.id} aria-pressed="false"><span class:list={['theme-preview',t.id]}><i></i><i></i><i></i></span><span><Icon name={t.icon}/> {t.name}</span><small>{t.desc}</small></button>)}</div>
+     <p class="profile-note">Las pantallas heredadas conservan el color original de sus formularios, reportes y tablas críticas. El menú del portal respeta tu tema.</p>
+    </article>
+    <article class="user-card"><div class="profile-heading"><Icon name="tools"/><div><h2>Mis aplicaciones</h2><p>Accesos asignados a tu cuenta.</p></div></div><div class="profile-apps">{allowed.map(m=><a href={modulePath(m.id)}><Icon name={iconForModule(m.id)}/><span>{m.name}</span><Icon name="arrow"/></a>)}</div>{!allowed.length&&<p>Solicita permisos al administrador.</p>}</article>
+   </div>
+  </div>
+ </section>
+</Shell>
+<script>const file=document.querySelector<HTMLInputElement>('#foto-file');const preview=document.querySelector<HTMLImageElement>('#preview-photo');let photoURL='';file?.addEventListener('change',()=>{if(photoURL)URL.revokeObjectURL(photoURL);const f=file.files?.[0];if(!preview)return;if(f&&f.size<=2*1024*1024&&['image/jpeg','image/png','image/webp'].includes(f.type)){photoURL=URL.createObjectURL(f);preview.src=photoURL;preview.hidden=false;}else{preview.hidden=true;}});const form=document.querySelector<HTMLFormElement>('#profile');form?.addEventListener('submit',async e=>{e.preventDefault();const s=document.getElementById('status');if(!form||!s)return;if(file?.files?.[0]&&file.files[0].size>2*1024*1024){s.textContent='Selecciona una foto de máximo 2 MB.';return;}s.textContent='Guardando...';try{const r=await fetch('/api/colaboracion',{method:'POST',body:new FormData(form)});if(r.ok)location.reload();else s.textContent=(await r.json()).error}catch{s.textContent='No fue posible guardar.'}})</script>

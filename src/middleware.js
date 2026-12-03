@@ -4,7 +4,7 @@ import { moduleById,canUse,isAdmin,EXAM_PATH } from './lib/modules.mjs';
 export const onRequest=defineMiddleware(async(ctx,next)=>{
  const path=ctx.url.pathname;
  if(!['GET','HEAD','OPTIONS'].includes(ctx.request.method)&&!sameOrigin(ctx.request))return new Response('Origen no autorizado. Abre Sistema ARY desde la direccion configurada en ARY_PUBLIC_ORIGIN.',{status:403});
- if(path.startsWith('/_astro/')||path==='/ary-logo.png'||path==='/ary-shell.css'||path==='/ary.css')return next();
+ if(path.startsWith('/_astro/')||path==='/ary-logo.png'||path==='/ary-shell.css'||path==='/ary.css'||path==='/ary-theme.css'||path==='/ary-theme.js')return next();
  if(path==='/login'||path==='/api/login'||path==='/registro'||path==='/api/registro'){const r=await next();r.headers.set('Cache-Control','no-store');return r;}
  const user=await session(ctx.cookies);ctx.locals.user=user;
  if(!user){if(path.startsWith('/api/')||/\/api\//.test(path))return new Response(JSON.stringify({error:'Sesión requerida'}),{status:401,headers:{'Content-Type':'application/json'}});return ctx.redirect('/login');}
