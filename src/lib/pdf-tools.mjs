@@ -29,16 +29,17 @@ async function officePDF(input,dir){
 }
 async function compress(bytes,dir,pages){
  if(bytes.length<=TARGET)return {bytes,dpi:null};
- const gs=process.env.ARY_GHOSTSCRIPT_PATH;if(!gs)throw new Error('Configura Ghostscript para comprimir archivos mayores a 2 MB.');
+ const gs=process.env.ARY_GHOSTSCRIPT_PATH;if(!gs)throw new Error('Configura Ghostscript para comprimir archivos mayores a 5 MB.');
  if(!path.isAbsolute(gs)||!(await stat(gs).catch(()=>null))?.isFile())throw new Error('Configura Ghostscript con la ruta real del ejecutable.');
- const input=path.join(dir,'original.pdf');await writeFile(input,bytes);let best=bytes,bestDpi=null,completed=0;const deadline=Date.now()+900000;
- for(const dpi of [150,120,96,72,55,40]){
+ const input=path.join(dir,'original.pdf');await writeFile(input,bytes);let best=bytes,bestDpi=null,completed=0;const deadline=Date.now()+1200000;
+ for(const dpi of [150,120,96,72,55,40,30,24]){
   if(Date.now()>=deadline)break;const output=path.join(dir,'opt-'+dpi+'.pdf');
   try{
    await run(gs,compressionArgs(input,output,dpi),Math.min(180000,Math.max(1000,deadline-Date.now())));
-   const info=await stat(output);completed++;if(info.size>=best.length||info.size>OUTPUT_MAX)continue;
+   const info=await stat(output);if(info.size>OUTPUT_MAX)continue;
+   if(info.size>=best.length){completed++;continue;}
    const candidate=await readOutput(output);if((await checkedPDF(candidate)).getPageCount()!==pages)continue;
-   best=candidate;bestDpi=dpi;if(best.length<=TARGET)break;
+   completed++;best=candidate;bestDpi=dpi;if(best.length<=TARGET)break;
   }catch(e){console.error('Optimización '+dpi+':',e.code||'error');}
   finally{await rm(output,{force:true}).catch(()=>{});}
  }
