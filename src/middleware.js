@@ -1,8 +1,13 @@
 import { defineMiddleware } from 'astro:middleware';
+import {internalRequestAllowed} from './lib/internal-access.mjs';
 import { session,sameOrigin } from './lib/auth.mjs';
 import { moduleById,canUse,isAdmin,EXAM_PATH } from './lib/modules.mjs';
 export const onRequest=defineMiddleware(async(ctx,next)=>{
  const path=ctx.url.pathname;
+ if(process.env.ARY_INTERNAL_HTTP==='true'){
+  let allowed=false;try{allowed=internalRequestAllowed(ctx.request,ctx.clientAddress,process.env.ARY_INTERNAL_BIND);}catch{}
+  if(!allowed)return new Response('Acceso reservado al nombre sistemaary y a la red local autorizada.',{status:403,headers:{'Cache-Control':'no-store'}});
+ }
  if(!['GET','HEAD','OPTIONS'].includes(ctx.request.method)&&!sameOrigin(ctx.request))return new Response('Origen no autorizado. Abre Sistema ARY desde la direccion configurada en ARY_PUBLIC_ORIGIN.',{status:403});
  if(path.startsWith('/_astro/')||path==='/ary-logo.png'||path==='/ary-shell.css'||path==='/ary.css'||path==='/ary-theme.css'||path==='/ary-theme.js'||(['GET','HEAD'].includes(ctx.request.method)&&['/ary.webmanifest','/ary-install.js','/ary-install.css','/ary-app-192.png','/ary-app-512.png'].includes(path)))return next();
  if(path==='/login'||path==='/api/login'||path==='/registro'||path==='/api/registro'){const r=await next();r.headers.set('Cache-Control','no-store');return r;}
