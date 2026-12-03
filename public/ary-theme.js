@@ -1,16 +1,37 @@
-/* Appearance preference only. No account, data, or permissions are changed. */
+/* Appearance only: no changes to accounts, permissions or operational data. */
 (()=>{'use strict';
- const key='ary.appearance.v1', root=document.documentElement, media=matchMedia('(prefers-color-scheme: dark)');
+ const key='ary.appearance.v1',root=document.documentElement,media=matchMedia('(prefers-color-scheme: dark)');
  const valid=v=>['light','dark','system'].includes(v);
+ const labels={light:'Claro',dark:'Oscuro',system:'Sistema'};
  let choice='light';try{const saved=localStorage.getItem(key);if(valid(saved))choice=saved}catch{}
- function apply(){const resolved=choice==='system'?(media.matches?'dark':'light'):choice;root.dataset.aryTheme=resolved;root.dataset.aryThemeChoice=choice;
+ function apply(){
+  const resolved=choice==='system'?(media.matches?'dark':'light'):choice;
+  root.dataset.aryTheme=resolved;root.dataset.aryThemeChoice=choice;
+  if(root.style)root.style.colorScheme=resolved;
   document.querySelectorAll('[data-ary-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.aryThemeChoice===choice)));
-  document.querySelectorAll('[data-ary-theme-toggle]').forEach(b=>{b.setAttribute('aria-pressed',String(resolved==='dark'));b.title=resolved==='dark'?'Cambiar a tema claro':'Cambiar a tema oscuro';b.setAttribute('aria-label',b.title)});
+  document.querySelectorAll('[data-ary-theme-toggle]').forEach(b=>{
+   b.setAttribute('aria-pressed',String(resolved==='dark'));
+   b.title=resolved==='dark'?'Cambiar a tema claro':'Cambiar a tema oscuro';
+   b.setAttribute('aria-label',b.title);
+   b.setAttribute('data-ary-theme-active',resolved);
+  });
+  document.querySelectorAll('[data-ary-theme-status]').forEach(n=>{n.textContent='Tema activo: '+labels[choice]+(choice==='system'?' ('+labels[resolved]+')':'');});
  }
  function choose(v){if(!valid(v))return;choice=v;try{localStorage.setItem(key,v)}catch{}apply()}
+ function clicked(e){
+  const target=e.target;
+  const element=target instanceof Element?target:target?.parentElement;
+  if(!element)return;
+  const c=element.closest('[data-ary-theme-choice]'),toggle=element.closest('[data-ary-theme-toggle]');
+  if(!c&&!toggle)return;
+  e.preventDefault?.();
+  if(c)choose(c.dataset.aryThemeChoice);else choose(root.dataset.aryTheme==='dark'?'light':'dark');
+ }
  apply();
- document.addEventListener('DOMContentLoaded',apply,{once:true});
- document.addEventListener('click',e=>{const target=e.target;if(!(target instanceof Element))return;const c=target.closest('[data-ary-theme-choice]');if(c){choose(c.dataset.aryThemeChoice);return}if(target.closest('[data-ary-theme-toggle]'))choose(root.dataset.aryTheme==='dark'?'light':'dark')});
- media.addEventListener('change',()=>{if(choice==='system')apply()});
- window.addEventListener('storage',e=>{if(e.key===key){choice=valid(e.newValue)?e.newValue:'light';apply()}});
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply,{once:true});else apply();
+ // Capture before legacy forms or menus can stop click bubbling.
+ document.addEventListener('click',clicked,true);
+ if(typeof media.addEventListener==='function')media.addEventListener('change',()=>{if(choice==='system')apply()});
+ else if(typeof media.addListener==='function')media.addListener(()=>{if(choice==='system')apply()});
+ window.addEventListener('storage',e=>{if(e.key===key||e.key===null){choice=valid(e.newValue)?e.newValue:'light';apply()}});
 })();

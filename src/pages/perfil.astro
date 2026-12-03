@@ -30,7 +30,7 @@ const themes=[{id:'light',name:'Claro',icon:'sun',desc:'Luminoso y limpio'},{id:
     </article>
     <article class="user-card"><div class="profile-heading"><Icon name="moon"/><div><h2>Apariencia</h2><p>Elige el tema del portal. Se guarda en este navegador.</p></div></div>
      <div class="theme-options" role="group" aria-label="Tema del portal">{themes.map(t=><button type="button" class="theme-option" data-ary-theme-choice={t.id} aria-pressed="false"><span class:list={['theme-preview',t.id]}><i></i><i></i><i></i></span><span><Icon name={t.icon}/> {t.name}</span><small>{t.desc}</small></button>)}</div>
-     <p class="profile-note">Las pantallas heredadas conservan el color original de sus formularios, reportes y tablas críticas. El menú del portal respeta tu tema.</p>
+     <p class="theme-active-status" data-ary-theme-status role="status" aria-live="polite">Tema activo: Claro</p><p class="profile-note">Las pantallas heredadas conservan el color original de sus formularios, reportes y tablas críticas. El menú del portal respeta tu tema.</p>
     </article>
     <article class="user-card"><div class="profile-heading"><Icon name="tools"/><div><h2>Mis aplicaciones</h2><p>Accesos asignados a tu cuenta.</p></div></div><div class="profile-apps">{allowed.map(m=><a href={modulePath(m.id)}><Icon name={iconForModule(m.id)}/><span>{m.name}</span><Icon name="arrow"/></a>)}</div>{!allowed.length&&<p>Solicita permisos al administrador.</p>}</article>
    </div>

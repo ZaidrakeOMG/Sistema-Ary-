@@ -67,3 +67,11 @@ html[data-ary-theme="dark"] #ary-module-bar{background:#1b111b;border-bottom-col
 @media(max-width:900px){.profile-grid{grid-template-columns:1fr}.profile-identity{max-width:none}.ary-native .top{position:relative}.ary-native .top .ary-theme-toggle{padding:6px;min-width:40px}}
 @media(max-width:550px){.theme-options{grid-template-columns:1fr}.theme-option{grid-template-columns:80px 1fr;align-items:center}.theme-preview{grid-row:span 2;height:50px}.profile-cover-icon{display:none}.profile-cover{padding:24px}.ary-native .top .ary-theme-toggle{min-width:36px}.ary-native .top .ary-theme-toggle svg{width:17px}}
 @media print{.ary-theme-toggle,.ary-skip{display:none!important}.ary-native{color-scheme:light!important;--ary-surface:white;--ary-bg:white;--ary-ink:#111;--ary-muted:#333;--ary-line:#ddd;--ary-accent:#6e0f4e}}
+
+/* Explicit shared surfaces and visible feedback, without changing legacy report colors. */
+html[data-ary-theme="dark"] .ary-native :is(.workspace,.shell,.content){background-color:var(--ary-bg);color:var(--ary-ink)}
+html[data-ary-theme="dark"] .ary-native .login-body,html[data-ary-theme="dark"] body.login-body.ary-native{background:var(--ary-bg)}
+html[data-ary-theme="dark"] .ary-native .top .ary-theme-toggle,html[data-ary-theme="dark"] #ary-module-bar .ary-theme-toggle{background:var(--ary-soft);color:var(--ary-accent);border-color:var(--ary-accent)}
+.ary-theme-toggle:focus-visible,.theme-option:focus-visible{outline:2px solid var(--ary-accent);outline-offset:3px}
+.ary-theme-toggle[data-ary-theme-active="dark"]{box-shadow:inset 0 0 0 1px var(--ary-accent)}
+.theme-active-status{margin-top:14px;font-size:13px;color:var(--ary-accent);font-weight:650}

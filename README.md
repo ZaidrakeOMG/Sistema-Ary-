@@ -85,3 +85,6 @@ Desde sistema-astro, detener Sistema ARY y ejecutar ACTUALIZAR_ARY.bat. Descarga
 
 ## v0.2.19: certificado sin OpenSSL externo
 El actualizador genera el certificado con Node y node-forge, instalados mediante npm install. Ya no necesita openssl.exe ni Git for Windows con OpenSSL. Se genera una clave RSA nueva en la carpeta local restringida, SAN de la IP/DNS exacta y vigencia de 365 días. Se valida con Node antes de activar. El certificado existente se conserva. La confianza de los equipos sigue siendo una operación administrativa explícita.
+
+## v0.2.20: apariencia y confianza HTTPS
+El tema usa captura de clic, recursos versionados y estado visible en Mi perfil. Las superficies de reportes heredados conservan su apariencia. Para exportar exclusivamente el certificado público activo, ejecuta `npm run certificado-publico -- "%USERPROFILE%\Desktop\ARY-certificado-publico.cer"` en el servidor; el archivo no se sobrescribe. TI debe verificar la huella SHA256 y establecer confianza en los equipos autorizados, preferentemente mediante CA corporativa. No se cambia ni regenera el certificado ni se desactiva HTTPS.
