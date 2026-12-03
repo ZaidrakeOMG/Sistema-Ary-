@@ -1,0 +1,5 @@
+---
+import {iconSvg} from '../lib/icons.mjs';
+const {name}=Astro.props;
+---
+<Fragment set:html={iconSvg(name)} />
