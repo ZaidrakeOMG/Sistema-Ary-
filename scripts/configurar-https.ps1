@@ -1,27 +1,27 @@
 # Create a LOCAL server certificate; no keys are ever committed.
-param([switch]$Renovar)
+param([switch]$Renovar,[string]$Nombre='', [string]$Enlace='', [int]$Puerto=0,[switch]$Automatico)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $dir=Join-Path $root '.ary-local'
 $config=Join-Path $dir 'tls.json'
 if ((Test-Path $config) -and -not $Renovar) { Write-Host 'HTTPS ya configurado. Usa -Renovar para emitir otro certificado.'; exit 0 }
-$nombre=(Read-Host 'IP o nombre DNS EXACTO que usaran los usuarios (sin https ni puerto)').Trim()
+$nombre=if($Automatico){$Nombre.Trim()}else{(Read-Host 'IP o nombre DNS EXACTO que usaran los usuarios (sin https ni puerto)').Trim()}
 $ip=$null
 $isIp=[Net.IPAddress]::TryParse($nombre,[ref]$ip)
 if (-not $isIp -and $nombre -notmatch '^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$') { throw 'Nombre DNS invalido.' }
 if ($isIp -and $ip.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork) { throw 'Usa IPv4 para esta configuracion de Windows.' }
 if ($isIp) { $nombre=$ip.ToString() }
-$bind=if($isIp){$nombre}else{(Read-Host 'IPv4 de esta VM para escuchar HTTPS').Trim()}
+$bind=if($Automatico){$Enlace.Trim()}elseif($isIp){$nombre}else{(Read-Host 'IPv4 de esta VM para escuchar HTTPS').Trim()}
 $binding=$null
 if (-not [Net.IPAddress]::TryParse($bind,[ref]$binding) -or $binding.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork -or $binding.ToString() -eq '0.0.0.0') {throw 'Indica una IPv4 local concreta.'}
 $bind=$binding.ToString()
 if ($bind -ne '127.0.0.1' -and -not (Get-NetIPAddress -AddressFamily IPv4 -IPAddress $bind -ErrorAction SilentlyContinue)) {throw 'La IP de enlace no pertenece a esta maquina.'}
-$portText=Read-Host 'Puerto HTTPS [8788]'
+$portText=if($Automatico){[string]$Puerto}else{Read-Host 'Puerto HTTPS [8788]'}
 $port=8788
 if ($portText -and (-not [int]::TryParse($portText,[ref]$port) -or $port -lt 1024 -or $port -gt 65535)) {throw 'Puerto invalido.'}
 $origin='https://'+$nombre+':'+$port
 Write-Host ('Se configurara '+$origin+'. Certificado local autofirmado, no CA publica.')
-if ((Read-Host 'Escribe SI para continuar') -ne 'SI') {throw 'Cancelado. No se modifico el portal.'}
+if (-not $Automatico -and (Read-Host 'Escribe SI para continuar') -ne 'SI') {throw 'Cancelado. No se modifico el portal.'}
 $openssl=Get-Command openssl.exe -ErrorAction SilentlyContinue
 $exe=if($openssl){$openssl.Source}else{Join-Path $env:ProgramFiles 'Git\mingw64\bin\openssl.exe'}
 if (-not (Test-Path $exe)){throw 'No se encontro OpenSSL. Instala Git for Windows con OpenSSL o utiliza certificados PEM corporativos.'}
