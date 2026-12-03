@@ -1,0 +1,25 @@
+---
+import Shell from '../layouts/Shell.astro';
+import Icon from '../components/Icon.astro';
+import {loadMeeting,weeklyMeeting} from '../lib/meetings.mjs';
+const meeting=await loadMeeting();
+const weekly=weeklyMeeting();
+---
+<Shell title="Reuniones ARY">
+ <section class="content ary-meetings">
+  <header class="meeting-hero"><div><span class="eyebrow">ARY CONNECT · VIDEOCONFERENCIAS</span><h1>Conectemos.</h1><p>Un espacio para reunir al equipo y coordinar la operación.</p></div><Icon name="video"/></header>
+  <div class="meeting-grid">
+   <article class="user-card meeting-room">
+    <div class="meeting-title"><Icon name="video"/><div><span class="eyebrow">GOOGLE MEET</span><h2>Reunión semanal ARY</h2></div></div>
+    <div class="meeting-date"><Icon name="calendar"/><div><small>PRÓXIMO MARTES</small><strong data-meeting-next>{weekly.label}</strong><span>{meeting?.time?meeting.time+' h · Torreón':'Hora por confirmar · Torreón'}</span></div></div>
+    <p>El aviso de los martes es un recordatorio, no una confirmación de que haya una llamada en curso.</p>
+    {meeting?<a class="primary meeting-join" href={meeting.url} target="_blank" rel="noopener noreferrer"><Icon name="video"/>Unirme a Google Meet <Icon name="arrow"/></a>:<p>Sala pendiente de configurar. El administrador puede ejecutar CONFIGURAR_REUNION_ARY.bat en el servidor.</p>}
+   </article>
+   <aside class="user-card meeting-details">
+    <div class="meeting-title"><Icon name="phone"/><h2>Acceso telefónico</h2></div>
+    {meeting?.phone?<><small>Número de acceso</small><strong>{meeting.phone}</strong>{meeting.pin&&<><small>PIN de la reunión</small><strong>{meeting.pin}</strong></>}{meeting.more&&<a class="outline" href={meeting.more} target="_blank" rel="noopener noreferrer">Más números <Icon name="arrow"/></a>}</>:<p>No hay acceso telefónico configurado.</p>}
+    <hr/><h3>Antes de entrar</h3><p>Comprueba tu micrófono, cámara y cuenta de Google. El organizador controla el acceso a la reunión.</p>
+   </aside>
+  </div>
+ </section>
+</Shell>

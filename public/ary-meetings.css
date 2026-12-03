@@ -1,0 +1,11 @@
+[data-meeting-today][hidden],[data-meeting-reminder][hidden]{display:none!important}
+.ary-meeting-today{font:700 10px system-ui;padding:4px 8px;border-radius:99px;background:#b61673;color:white;margin-left:auto}
+.ary-meeting-reminder{display:flex;align-items:center;gap:13px;margin:18px clamp(14px,3vw,32px) 0;padding:14px 18px;background:var(--ary-surface,#fff);border:1px solid var(--ary-line,#e9dfe7);border-left:4px solid #b61673;border-radius:13px;color:var(--ary-ink,#271b26)}
+.ary-meeting-reminder>div{flex:1;min-width:0}.ary-meeting-reminder p{font-size:13px;color:var(--ary-muted,#766775)}
+.ary-meetings{max-width:1250px}.meeting-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:clamp(24px,4vw,46px);background:linear-gradient(125deg,#2c051d,#7c1557 75%,#b61673);color:white;border-radius:24px;margin-bottom:24px}
+.meeting-hero .eyebrow{color:#ffd3ec}.meeting-hero p{margin-top:12px;color:#f4d4e9}.meeting-hero>svg{width:65px;height:65px;flex:none}
+.meeting-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px}.meeting-room,.meeting-details{padding:clamp(20px,3vw,32px)!important;min-width:0}
+.meeting-title{display:flex;align-items:center;gap:12px;margin-bottom:24px}.meeting-title h2{font-size:22px}.meeting-title .eyebrow{margin-bottom:3px}
+.meeting-date{display:flex;align-items:center;gap:15px;padding:20px;background:var(--ary-soft);border-radius:15px;margin:14px 0;color:var(--ary-ink)}.meeting-date>svg{width:29px;height:29px;color:var(--ary-accent);flex:none}.meeting-date strong,.meeting-date span,.meeting-date small{display:block}.meeting-date strong{font-size:clamp(18px,2.5vw,25px);margin:5px 0}
+.meeting-room p,.meeting-details p{color:var(--ary-muted);font-size:14px;line-height:1.6}.meeting-join{margin-top:22px;min-height:48px;width:100%;justify-content:center}.meeting-details>strong{display:block;font-size:20px;margin:4px 0 18px;overflow-wrap:anywhere}.meeting-details hr{border:0;border-top:1px solid var(--ary-line);margin:22px 0}
+@media(max-width:760px){.meeting-grid{grid-template-columns:1fr}.meeting-hero>svg{display:none}.ary-meeting-reminder{flex-wrap:wrap}}
