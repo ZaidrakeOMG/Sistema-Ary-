@@ -7,7 +7,7 @@ test('integrated SQL selection reaches the inventory API and not discovery',()=>
  const source=readFileSync(new URL('../legacy/inventarios-combustible/sql-source.js',import.meta.url),'utf8');
  const rewritten=rewriteSource(source,m.id);
  const data=new Map(),calls=[];
- const window={fetch:async (url,opts)=>{calls.push({url,opts});return {ok:true}}};
+ const window={location:{pathname:'/modulos/inventarios-combustible/'},fetch:async (url,opts)=>{calls.push({url,opts});return {ok:true}}};
  const localStorage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
  new Function('window','localStorage','Headers',rewritten)(window,localStorage,Headers);
  window.ArySqlSource.setSelection('sql-test','InventariosCombustible');
@@ -17,7 +17,7 @@ test('integrated SQL selection reaches the inventory API and not discovery',()=>
  assert.equal(calls[0].opts.headers.get('x-sql-server'),'sql-test');
  assert.equal(calls[0].opts.headers.get('x-sql-database'),'InventariosCombustible');
  assert.equal(calls[1].opts.headers,undefined);
- // The source also supports its standalone /api/ routes. Other module paths are not rewritten or sent by the inventory pages.
+ assert.equal(calls[2].opts.headers,undefined); // Portal requests never inherit SQL selection.
  const route=readFileSync(new URL('../src/pages/modulos/[modulo]/[...ruta].js',import.meta.url),'utf8');
  assert.ok(route.includes("if(m.id==='inventarios-combustible')for(const k of ['x-sql-server','x-sql-database'])"));
 });

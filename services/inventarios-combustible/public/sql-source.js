@@ -30,6 +30,8 @@
   window.fetch = function arySqlFetch(input, init = {}) {
     const url = typeof input === 'string' ? input : ''
     const prefix = '/modulos/inventarios-combustible'
+    const integrated = window.location.pathname.startsWith(prefix + '/')
+    if (integrated && !url.startsWith(prefix + '/')) return nativeFetch(input, init)
     const apiPath = url.startsWith(prefix + '/') ? url.slice(prefix.length) : url
     const isApi = apiPath.startsWith('/' + 'api/')
     const isSqlConfig = apiPath.startsWith('/' + 'api/sql-servidores')

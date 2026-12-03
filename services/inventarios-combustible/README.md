@@ -78,3 +78,6 @@ La prueba de integración contra bases y tanques reales sigue siendo indispensab
 ### Integridad SQL opcional
 
 El archivo database_extra.sql contiene una migración **manual** que propone un índice único por fecha/estación/combustible. Si ya hay duplicados, los muestra y no modifica ni elimina ninguno. No se ejecuta durante npm start ni durante git pull; revisar primero con un administrador de SQL Server y respaldo reciente.
+
+## Integración con Sistema ARY
+Origen fijado: inventarios-combustible@2343d977a511ab3c3e78a449441064c1809cea37. Se conservan las dos copias public/legacy sincronizadas, y el proxy mantiene autenticación y permisos del portal. No copiar .env ni certificados del repositorio de origen. Conservar services/inventarios-combustible/.env de producción y revisar SQL_SERVERS, REMOTE_SQL_USER, REMOTE_SQL_PASSWORD, REMOTE_SQL_DATABASE y POLARIS_DATABASE con el administrador. Para bases de inventarios adicionales autorizadas configurar ARY_INVENTARIOS_REMOTE_DATABASES (separadas por comas). Las bases de Polaris, portal y sistema se excluyen de las operaciones de inventario. No ejecutar database_extra.sql automáticamente. Ejecutar npm test desde la raíz de Sistema ARY, npm run build y comprobar las lecturas y la proyección antes de autorizar compras. El servicio integrado permanece en 127.0.0.1:18090 y el acceso se realiza mediante el portal.
