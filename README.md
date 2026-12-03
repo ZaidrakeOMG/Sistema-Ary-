@@ -82,3 +82,6 @@ La nueva página /reuniones está detrás de la sesión del portal y es visible 
 
 ## Actualización en un paso (v0.2.18)
 Desde sistema-astro, detener Sistema ARY y ejecutar ACTUALIZAR_ARY.bat. Descarga fast-forward, instala, prueba, compila y configura sala/HTTPS antes de iniciar. Conserva .env, sala y certificados existentes. Si HTTP directo coincide con IP y puerto local genera certificado; si no, pide la dirección una vez. No instala confianza en equipos ni cambia firewall. ARY_MEETING_BOOTSTRAP admite configuración privada local en base64; no publicar el lanzador privado ni .ary-local. Sin migraciones SQL: para instalaciones anteriores a ARY Connect 0.2.11 ejecutar primero la migración documentada si falta su columna.
+
+## v0.2.19: certificado sin OpenSSL externo
+El actualizador genera el certificado con Node y node-forge, instalados mediante npm install. Ya no necesita openssl.exe ni Git for Windows con OpenSSL. Se genera una clave RSA nueva en la carpeta local restringida, SAN de la IP/DNS exacta y vigencia de 365 días. Se valida con Node antes de activar. El certificado existente se conserva. La confianza de los equipos sigue siendo una operación administrativa explícita.

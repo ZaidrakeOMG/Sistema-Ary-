@@ -22,9 +22,6 @@ if ($portText -and (-not [int]::TryParse($portText,[ref]$port) -or $port -lt 102
 $origin='https://'+$nombre+':'+$port
 Write-Host ('Se configurara '+$origin+'. Certificado local autofirmado, no CA publica.')
 if (-not $Automatico -and (Read-Host 'Escribe SI para continuar') -ne 'SI') {throw 'Cancelado. No se modifico el portal.'}
-$openssl=Get-Command openssl.exe -ErrorAction SilentlyContinue
-$exe=if($openssl){$openssl.Source}else{Join-Path $env:ProgramFiles 'Git\mingw64\bin\openssl.exe'}
-if (-not (Test-Path $exe)){throw 'No se encontro OpenSSL. Instala Git for Windows con OpenSSL o utiliza certificados PEM corporativos.'}
 $null=New-Item -ItemType Directory -Path $dir -Force
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 & icacls.exe $dir '/inheritance:r' '/grant:r' ('*'+$sid+':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
@@ -35,11 +32,12 @@ $null=New-Item -ItemType Directory -Path $folder
 $key=Join-Path $folder 'server-key.pem'
 $cert=Join-Path $folder 'server-cert.pem'
 $public=Join-Path $folder 'server-cert.cer'
-$san=if($isIp){'IP:'+$nombre}else{'DNS:'+$nombre}
-& $exe req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 -keyout $key -out $cert -subj ('/CN='+$nombre) -addext ('subjectAltName='+$san) -addext 'basicConstraints=critical,CA:FALSE' -addext 'keyUsage=critical,digitalSignature,keyEncipherment' -addext 'extendedKeyUsage=serverAuth'
-if ($LASTEXITCODE -ne 0){throw 'No se pudo generar el certificado.'}
-& $exe x509 -in $cert -outform DER -out $public
-if ($LASTEXITCODE -ne 0){throw 'No se pudo exportar el certificado publico.'}
+# Node generates and validates the certificate locally, no openssl.exe required.
+Push-Location $root
+try {
+ & node scripts/generar-certificado-local.mjs $origin $folder
+ if ($LASTEXITCODE -ne 0){throw 'No se pudo generar el certificado local con Node.'}
+} finally { Pop-Location }
 # Validate before activating. No unencrypted fallback on invalid configuration.
 Push-Location $root
 try {
@@ -51,6 +49,6 @@ $tmp=Join-Path $dir 'tls.new.json'
 Move-Item -LiteralPath $tmp -Destination $config -Force
 Write-Host ('HTTPS preparado: '+$origin)
 Write-Host ('Certificado PUBLICO para equipos autorizados: '+$public)
-& $exe x509 -in $cert -noout -fingerprint -sha256
+& node --input-type=module -e "import{readFileSync}from'node:fs';import{X509Certificate}from'node:crypto';console.log('SHA256: '+new X509Certificate(readFileSync(process.argv[1])).fingerprint256)" $cert
 Write-Host 'TI debe verificar la huella e instalar solo el certificado publico como confiable en los equipos autorizados. Nunca compartir la llave.'
 Write-Host 'Reinicia Sistema ARY con INICIAR_TODO.bat. No se modificaron SQL, .env, firewall ni otros servicios.'
