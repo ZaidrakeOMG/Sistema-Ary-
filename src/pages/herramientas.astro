@@ -1,0 +1,62 @@
+---
+import Shell from '../layouts/Shell.astro';
+import {browserTools} from '../lib/browser-tool-catalog.mjs';
+const tool=browserTools.find(t=>t.id===Astro.url.searchParams.get('tool'));
+if(!tool)return Astro.redirect('/pdf');
+const image=tool.id.startsWith('imagen-');
+---
+<Shell title={tool.name}><section class="content local-tools"><a class="back" href="/pdf">← Todas las herramientas</a><div class="hero" style="min-height:155px"><div><span class="eyebrow">ARY TOOLS · PRIVACIDAD LOCAL</span><h1>{tool.name}</h1><p>{tool.desc}</p></div></div>
+<div class="local-grid"><article class="user-card"><form id="local-form" data-tool={tool.id}>
+{tool.id==='qr'&&<><label>Texto o enlace<textarea name="payload" maxlength="2000" required rows="5" placeholder="https://..."></textarea></label><label>Tamaño de imagen<select name="qrsize"><option value="512">512 × 512 px</option><option value="1024">1024 × 1024 px</option><option value="256">256 × 256 px</option></select></label><label>Color del código<input type="color" name="qrcolor" value="#000000"/></label><p>Para documentos, utiliza un enlace accesible para las personas que escanearán el código. El QR no aloja archivos.</p></>}
+{(image||tool.id==='leer-qr')&&<label class="drop" id="local-drop">Selecciona o arrastra una imagen JPG, PNG o WebP (hasta 20 MB)<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required/></label>}
+{image&&<><label>Formato de salida<select name="format"><option value="image/jpeg">JPG</option>{tool.id!=='imagen-comprimir'&&<option value="image/png">PNG</option>}<option value="image/webp">WebP</option></select></label>{tool.id!=='imagen-convertir'&&<div class="two"><label>Ancho máximo (px)<input type="number" name="width" min="1" max="6000" value="1600" required/></label><label>Alto máximo (px)<input type="number" name="height" min="1" max="6000" value="1600" required/></label></div>}<label>Calidad JPG/WebP (10–100)<input type="range" name="quality" min="10" max="100" value="80" id="quality"/><output id="quality-value">80%</output></label><p>Se conserva la proporción; no se amplía la imagen. En JPG la transparencia se reemplaza por blanco. Se eliminan metadatos al volver a codificar.</p></>}
+{tool.id==='texto'&&<><label>Texto original<textarea name="payload" maxlength="100000" required rows="8"></textarea></label><label>Operación<select name="textmode"><option value="clean">Limpiar espacios</option><option value="upper">Mayúsculas</option><option value="lower">Minúsculas</option><option value="lines">Quitar líneas exactamente duplicadas</option></select></label></>}
+{tool.id==='clave'&&<label>Longitud de contraseña<input type="number" name="length" min="12" max="64" value="20" required/></label>}
+<button class="primary" id="local-run" type="submit">{tool.id==='qr'||tool.id==='clave'?'Generar':tool.id==='leer-qr'?'Leer QR':'Procesar'}</button><p id="local-status" role="status" aria-live="polite"></p></form></article><aside class="user-card"><span class="eyebrow">RESULTADO</span><h2>Vista previa</h2><img id="local-preview" alt="Resultado generado" hidden/><textarea id="local-text" readonly rows="5" hidden aria-label="Resultado de texto"></textarea><button type="button" id="local-copy" class="outline" hidden>Copiar resultado</button><a id="local-download" class="primary" hidden>Descargar archivo</a><p>El procesamiento de este módulo se realiza en tu navegador. No se suben archivos ni contraseñas al servidor.</p></aside></div></section></Shell>
+<style>
+.local-tools .back{display:inline-block;margin:8px 0 18px;color:#98115b;font-weight:700}.local-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;margin-top:24px}.local-grid form{display:grid;gap:18px}.local-grid label{display:grid;gap:8px;font-weight:600}.local-grid textarea,.local-grid select,.local-grid input:not([type=color]):not([type=range]){width:100%;box-sizing:border-box;border:1px solid #dfd2dc;border-radius:10px;padding:11px;background:white;color:#32172a}.local-grid input[type=range]{accent-color:#b61673}.local-grid .drop{background:#fbf5fa;border:2px dashed #dcb3cf;padding:18px;border-radius:12px}.local-grid .drop.drag{border-color:#b61673}.local-grid .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.local-grid p{color:#766775;line-height:1.5}.local-grid img{display:block;max-width:100%;max-height:420px;object-fit:contain;margin:16px auto;border:1px solid #eadfe8;border-radius:8px}.local-grid aside .primary,.local-grid aside .outline{display:block;margin:12px 0}.local-grid [hidden]{display:none!important}@media(max-width:850px){.local-grid{grid-template-columns:1fr}}
+</style>
+<script>
+import QRCode from 'qrcode';
+import jsQR from 'jsqr';
+import {normalizeText,fitDimensions,createPassword} from '../lib/browser-tools.mjs';
+const form=document.querySelector<HTMLFormElement>('#local-form'),status=document.getElementById('local-status'),run=document.querySelector<HTMLButtonElement>('#local-run'),preview=document.querySelector<HTMLImageElement>('#local-preview'),result=document.querySelector<HTMLTextAreaElement>('#local-text'),copy=document.querySelector<HTMLButtonElement>('#local-copy'),download=document.querySelector<HTMLAnchorElement>('#local-download'),quality=document.querySelector<HTMLInputElement>('#quality'),qualityValue=document.getElementById('quality-value'),drop=document.getElementById('local-drop');
+let last='';
+quality?.addEventListener('input',()=>{if(qualityValue)qualityValue.textContent=quality.value+'%'});
+drop?.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('drag')});
+drop?.addEventListener('dragleave',()=>drop.classList.remove('drag'));
+drop?.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('drag');const input=drop.querySelector<HTMLInputElement>('input[type=file]');if(input&&e.dataTransfer?.files.length){const dt=new DataTransfer();dt.items.add(e.dataTransfer.files[0]);input.files=dt.files}});
+function reset(){if(last)URL.revokeObjectURL(last);last='';if(preview){preview.hidden=true;preview.removeAttribute('src')}if(result){result.hidden=true;result.value=''}if(copy)copy.hidden=true;if(download){download.hidden=true;download.removeAttribute('href')}}
+function outputBlob(blob:Blob,name:string,showImage=false){last=URL.createObjectURL(blob);if(download){download.href=last;download.download=name;download.hidden=false}if(showImage&&preview){preview.src=last;preview.hidden=false}}
+function outputText(value:string,allowDownload=false){if(result){result.value=value;result.hidden=false}if(copy)copy.hidden=false;if(allowDownload)outputBlob(new Blob([value],{type:'text/plain;charset=utf-8'}),'ARY-texto.txt')}
+copy?.addEventListener('click',async()=>{if(!result||!status)return;try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(result.value);status.textContent='Resultado copiado.'}catch{result.focus();result.select();status.textContent=document.execCommand('copy')?'Resultado copiado.':'Texto seleccionado. Presiona Ctrl+C para copiar.'}});
+function canvasBlob(canvas:HTMLCanvasElement,type:string,quality:number):Promise<Blob>{return new Promise((resolve,reject)=>canvas.toBlob(b=>b&&b.type===type?resolve(b):reject(Error('El navegador no admite ese formato de salida.')),type,quality))}
+function loadImage(file:File):Promise<HTMLImageElement>{return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=()=>{URL.revokeObjectURL(url);reject(Error('Imagen inválida.'))};img.src=url})}
+form?.addEventListener('submit',async e=>{
+ e.preventDefault();if(!form||!status||!run)return;reset();run.disabled=true;status.textContent='Procesando...';
+ try{const data=new FormData(form),mode=form.dataset.tool,payload=String(data.get('payload')||'');
+ if(mode==='qr'){
+  if(!payload.trim()||new TextEncoder().encode(payload).length>1200)throw Error('Ingresa texto o enlace de hasta 1200 bytes.');
+  const canvas=document.createElement('canvas');const color=String(data.get('qrcolor')||'#000000');
+  const rgb=color.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);if(!rgb||(.2126*parseInt(rgb[1],16)+.7152*parseInt(rgb[2],16)+.0722*parseInt(rgb[3],16))>115)throw Error('Selecciona un color oscuro para facilitar la lectura.');
+  await QRCode.toCanvas(canvas,payload,{width:Number(data.get('qrsize')),margin:4,errorCorrectionLevel:'M',color:{dark:color,light:'#ffffff'}});
+  outputBlob(await canvasBlob(canvas,'image/png',1),'ARY-QR.png',true);status.textContent='QR generado. Comprueba su lectura antes de imprimir.';
+ }else if(mode==='texto'){const value=normalizeText(payload,String(data.get('textmode')));outputText(value,true);status.textContent=value.length+' caracteres · '+(value.trim()?value.trim().split(/\s+/).length:0)+' palabras.'}
+ else if(mode==='clave'){outputText(createPassword(Number(data.get('length'))));status.textContent='Contraseña generada de forma local. No se almacena.'}
+ else{
+  const file=data.get('image');if(!(file instanceof File)||!file.size||file.size>20_000_000||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Selecciona una imagen JPG, PNG o WebP de hasta 20 MB.');
+  const img=await loadImage(file);if(img.naturalWidth*img.naturalHeight>24_000_000)throw Error('Imagen demasiado grande: máximo 24 megapíxeles.');
+  const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d',{willReadFrequently:mode==='leer-qr'});if(!ctx)throw Error('El navegador no admite procesamiento de imágenes.');
+  if(mode==='leer-qr'){let found=null;for(const max of [1600,3000,6000]){const [w,h]=fitDimensions(img.naturalWidth,img.naturalHeight,max,max);canvas.width=w;canvas.height=h;ctx.drawImage(img,0,0,w,h);const pixels=ctx.getImageData(0,0,w,h);found=jsQR(pixels.data,w,h,{inversionAttempts:'attemptBoth'});if(found)break}if(!found)throw Error('No se encontró un QR legible. Prueba una imagen más nítida.');outputText(found.data,true);status.textContent='QR leído. Los enlaces no se abren automáticamente.'}
+  else{const type=String(data.get('format')),q=Number(data.get('quality'))/100;
+   const dims=mode==='imagen-convertir'?[img.naturalWidth,img.naturalHeight]:fitDimensions(img.naturalWidth,img.naturalHeight,Number(data.get('width')),Number(data.get('height')));
+   if(dims.some(n=>n>12000))throw Error('Dimensiones demasiado grandes.');
+   canvas.width=dims[0];canvas.height=dims[1];if(type==='image/jpeg'){ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)}ctx.drawImage(img,0,0,canvas.width,canvas.height);
+   const blob=await canvasBlob(canvas,type,q);const ext=type==='image/jpeg'?'jpg':type==='image/png'?'png':'webp';
+   outputBlob(blob,file.name.replace(/\.[^.]+$/,'')+'-ARY.'+ext,true);status.textContent=canvas.width+' × '+canvas.height+' px · Original: '+(file.size/1e6).toFixed(2)+' MB · Resultado: '+(blob.size/1e6).toFixed(2)+' MB.'+(blob.size>=file.size?' El resultado no es más pequeño; ajusta calidad o dimensiones.':'');
+  }
+ }
+ }catch(err){status.textContent=err instanceof Error?err.message:'No fue posible procesar el contenido.'}finally{run.disabled=false}
+});
+window.addEventListener('pagehide',()=>{if(last)URL.revokeObjectURL(last)});
+</script>
