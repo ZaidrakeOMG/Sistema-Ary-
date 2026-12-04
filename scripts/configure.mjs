@@ -8,7 +8,7 @@ const exists=async p=>{try{await access(p);return true}catch{return false}};
 const rootEnv=path.join(root,'.env');
 if(!await exists(rootEnv)){
  const portalFile=path.join(desktop,'backend','.env');
- if(!await exists(portalFile)){console.error('No se encuentra el .env local del Portal ARY. Crea .env usando .env.example.');process.exitCode=1;}
+ if(!await exists(portalFile)){console.error('No se encuentra el .env local del Portal ARY. Crea .env usando scripts/mantenimiento/.env.example.');process.exitCode=1;}
  else{
   const parsed=parseEnv(await readFile(portalFile,'utf8'));
   const keys=['SQL_SERVER','SQL_PORT','SQL_DATABASE','SQL_USER','SQL_PASSWORD','SQL_ENCRYPT','SQL_TRUST_CERT'];

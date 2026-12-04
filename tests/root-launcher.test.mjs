@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readdirSync,readFileSync,existsSync} from 'node:fs';
+const root=new URL('../',import.meta.url);
+test('solo un lanzador publico habitual en la raiz y mantenimiento recuperable',()=>{const names=readdirSync(root).filter(x=>/\.bat$/i.test(x)&&x!=='ACTUALIZAR_ARY_TODO_PRIVADO.bat');assert.deepEqual(names,['INICIAR_TODO.bat']);assert.ok(existsSync(new URL('scripts/mantenimiento/.env.example',root)));assert.ok(existsSync(new URL('scripts/mantenimiento/README.md',root)));const s=readFileSync(new URL('INICIAR_TODO.bat',root),'utf8');assert.match(s,/npm run start:all/);assert.doesNotMatch(s,/crear-bd|reparar|git pull|configurar-https/i);});

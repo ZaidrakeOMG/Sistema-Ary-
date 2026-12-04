@@ -26,7 +26,7 @@ try{
  await mkdir(dir,{recursive:true,mode:0o700});
   if(process.platform==='win32')run('powershell.exe',['-NoProfile','-NonInteractive','-Command',"$ErrorActionPreference='Stop';$p=Join-Path (Get-Location) '.ary-local';$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;& icacls.exe $p '/inheritance:r' '/grant:r' ('*'+$sid+':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null;if($LASTEXITCODE -ne 0){exit 1}"]);
  if(await exists(path.join(dir,'meeting.json'))){
-  if(!await loadMeeting())throw Error('La sala existente no es valida. Usa CONFIGURAR_REUNION_ARY.bat para corregirla.');
+  if(!await loadMeeting())throw Error('La sala existente no es valida. Usa scripts/mantenimiento/CONFIGURAR_REUNION_ARY.bat para corregirla.');
   console.log('Sala Meet existente conservada.');
  }else if(process.env.ARY_MEETING_BOOTSTRAP){
   const raw=JSON.parse(Buffer.from(process.env.ARY_MEETING_BOOTSTRAP,'base64').toString('utf8'));

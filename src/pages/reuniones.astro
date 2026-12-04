@@ -15,7 +15,7 @@ const weekly=weeklyMeeting();
       <div class="ar-meet-cover"><div><span class="ar-meet-cover-label">SALA DE EQUIPO</span><h2>Reunión semanal ARY</h2><p>Google Meet · Grupo ARY</p></div><span class="ar-meet-video"><Icon name="video"/></span></div>
       <div class="ar-meet-body"><div class="ar-meet-date"><span class="ar-meet-icon"><Icon name="calendar"/></span><div><small>PRÓXIMO MARTES</small><strong data-meeting-next>{weekly.label}</strong><p>{meeting?.time?meeting.time+' h · Torreón':'Hora por confirmar · Torreón'}</p></div></div>
       <div class="ar-meet-line"><span>Disponibilidad de sala</span><strong>{meeting?'Enlace configurado':'Pendiente de configurar'}</strong></div><div class="ar-meet-line"><span>Frecuencia</span><strong>Semanal · Martes</strong></div>
-      {meeting?<a class="primary ar-meet-join" href={meeting.url} target="_blank" rel="noopener noreferrer"><Icon name="video"/> Unirme a Google Meet <Icon name="arrow"/></a>:<p class="ar-meet-hint">El administrador puede configurar la sala con CONFIGURAR_REUNION_ARY.bat en el servidor.</p>}
+      {meeting?<a class="primary ar-meet-join" href={meeting.url} target="_blank" rel="noopener noreferrer"><Icon name="video"/> Unirme a Google Meet <Icon name="arrow"/></a>:<p class="ar-meet-hint">El administrador puede configurar la sala con scripts/mantenimiento/CONFIGURAR_REUNION_ARY.bat en el servidor.</p>}
       <p class="ar-meet-hint">La fecha es un recordatorio semanal; no confirma que una llamada esté en curso.</p></div>
     </article>
     <aside class="ar-meet-side">

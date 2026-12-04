@@ -35,7 +35,7 @@ try{
   if(s.id==='auditoria-estacion'){if(!config.UPLOADS_DIR||!path.isAbsolute(config.UPLOADS_DIR))throw new Error('Auditoría requiere UPLOADS_DIR absoluto');await access(config.UPLOADS_DIR);}
   configs.push({s,dir,config});
  }
- if(!await free(Number(process.env.PORT||8788),internal?.bind||'0.0.0.0'))throw new Error('Puerto del portal '+(process.env.PORT||8788)+' no disponible. '+(internal?'Elige otro puerto alto con INICIAR_INTERNO_ARY.bat IP_LOCAL PUERTO.':'Revisa el servicio que lo utiliza.'));
+ if(!await free(Number(process.env.PORT||8788),internal?.bind||'0.0.0.0'))throw new Error('Puerto del portal '+(process.env.PORT||8788)+' no disponible. '+(internal?'Elige otro puerto alto con scripts/mantenimiento/INICIAR_INTERNO_ARY.bat IP_LOCAL PUERTO.':'Revisa el servicio que lo utiliza.'));
  console.log('Verificando las seis conexiones SQL y sus tablas (solo lectura)...');
  const results=await Promise.all([checkDatabase('portal',process.env).then(r=>({apartado:'portal',...r})),...configs.map(async ({s,config})=>({apartado:s.id,...await checkDatabase(s.id,config)}))]);
  console.table(results);
