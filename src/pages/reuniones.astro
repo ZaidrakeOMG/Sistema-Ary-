@@ -2,6 +2,8 @@
 import Shell from '../layouts/Shell.astro';
 import Icon from '../components/Icon.astro';
 import {loadMeeting,weeklyMeeting} from '../lib/meetings.mjs';
+import {canUse,moduleById} from '../lib/modules.mjs';
+if(!canUse(Astro.locals.user,moduleById('reuniones')))return new Response('Acceso restringido',{status:403});
 const meeting=await loadMeeting();
 const weekly=weeklyMeeting();
 ---
