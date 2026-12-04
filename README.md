@@ -109,3 +109,9 @@ El login conserva el POST HTML nativo como respaldo, pero ahora muestra progreso
 
 ## v0.2.27: reparación de clics del portal
 El atributo data-ary-theme-choice del elemento html coincidía con el selector del controlador de apariencia y cancelaba los clics normales mediante preventDefault. Se restringen los selectores a botones de apariencia y se cambia la versión del recurso en login, Shell y módulos heredados. La prueba de regresión reproduce la jerarquía DOM y verifica que formularios, enlaces, inputs y botones normales no sean cancelados. Sin cambios SQL ni de credenciales.
+
+### v0.2.28 — Flotillas y administración delegada
+- Nuevo módulo nativo en Control, permiso `Tarjetas por vencer`. Configurar en el .env local POLARIS_HOST, POLARIS_PORT, POLARIS_USER y POLARIS_PASSWORD con una cuenta existente autorizada exclusivamente para SELECT de las cuatro tablas necesarias en Polaris. No usar sa ni publicar credenciales. La conexión exige TLS con certificado verificable; si SQL Server 2008 R2 requiere compatibilidad, coordinarlo con TI. No se ejecuta ninguna migración de Polaris.
+- Reporte por periodo con resumen, detalle, impresión/guardar PDF y casos por revisar. El tipo C y alta de cliente/vehículo en una misma estación son criterios provisionales; no inferir bajas no registradas. Confirmar con Crédito y Cobranza.
+- El rol admin ya previsto en el esquema de ARY puede gestionar permisos y contraseñas de roles ordinarios; el Super Admin titular mantiene acceso completo. La eliminación se bloquea si hay historial relacionado. No se crean cuentas automáticamente. Si el rol admin no existe en la BD ARY, solicitar su alta autorizada allí, nunca en Polaris.
+- Actualizar con git pull --ff-only origin sistema-astro, npm test, npm run build y npm start. No ejecutar scripts de migración para esta actualización.
