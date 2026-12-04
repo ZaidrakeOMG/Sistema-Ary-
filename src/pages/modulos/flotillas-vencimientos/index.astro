@@ -1,0 +1,50 @@
+---
+import Shell from '../../../layouts/Shell.astro';
+---
+<Shell title="Tarjetas de flotillas por vencer">
+<section class="content flotillas">
+ <div class="section-head"><div><span class="eyebrow">CRÉDITO Y COBRANZA</span><h1>Tarjetas de flotillas por vencer</h1><p>Consulta de Polaris · Solo lectura</p></div></div>
+ <form id="fl-form" class="user-card fl-controls">
+  <label>Desde<input id="fl-month" type="month" required min="2000-01" max="2099-12"/></label>
+  <label>Periodo<select id="fl-period"><option value="1">1 mes</option><option value="2">2 meses</option><option value="3" selected>3 meses</option><option value="6">6 meses</option><option value="12">12 meses</option></select></label>
+  <button class="primary" type="submit">Consultar Polaris</button><p id="fl-status" role="status" aria-live="polite"></p>
+ </form>
+ <div id="fl-report" hidden>
+  <div class="fl-printhead"><h2>ARY GASOLINERÍAS</h2><p>Reporte de tarjetas de flotillas por vencer</p></div>
+  <div class="user-card"><div class="fl-controls"><h2>Vista previa</h2><p id="fl-range"></p><button class="primary fl-hide" id="fl-print" type="button">Guardar PDF / Imprimir</button></div>
+   <div class="stats"><article><small>Vehículos</small><strong id="fl-total">0</strong></article><article><small>Clientes</small><strong id="fl-clients">0</strong></article><article><small>Urgentes</small><strong id="fl-urgent">0</strong></article></div>
+   <div class="fl-controls fl-hide"><label>Buscar<input id="fl-search" type="search" placeholder="Cliente, tarjeta, placas"/></label><label>Vista<select id="fl-view"><option value="both">Resumen y detalle</option><option value="summary">Resumen</option><option value="detail">Detalle</option></select></label></div><p id="fl-warning"></p>
+  </div>
+  <div id="fl-summary-box" class="user-card"><h2>Resumen por cliente y vencimiento</h2><div class="fl-scroll"><table><thead><tr><th>Cliente</th><th>Nombre</th><th>Vehículos</th><th>Vencimiento</th><th>Prioridad</th></tr></thead><tbody id="fl-summary"></tbody></table></div></div>
+  <div id="fl-detail-box" class="user-card"><h2>Detalle de vehículos</h2><div class="fl-scroll"><table><thead><tr><th>Cliente</th><th>Nombre</th><th>Vehículo</th><th>Tarjeta</th><th>Modelo</th><th>Placas</th><th>No. económico</th><th>Vencimiento</th><th>Prioridad</th></tr></thead><tbody id="fl-detail"></tbody></table></div></div>
+  <div id="fl-review-box" class="user-card fl-hide" hidden><h2>Registros por verificar</h2><p>No son bajas confirmadas. No se incluyen en el PDF.</p><div class="fl-scroll"><table><thead><tr><th>Cliente</th><th>Nombre</th><th>Vehículo</th><th>Tarjeta</th><th>Vencimiento</th><th>Motivo</th></tr></thead><tbody id="fl-review"></tbody></table></div></div>
+ </div>
+</section>
+</Shell>
+<script>
+const el=id=>document.getElementById('fl-'+id),months=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const now=new Date();el('month').value=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+let data=null;
+const fmt=c=>months[c%100-1]+' de '+(2000+Math.floor(c/100));
+const priority=c=>c<data.currentCode?'Vencida':c===data.currentCode?'Urgente':c===(data.currentCode%100===12?data.currentCode+89:data.currentCode+1)?'Alta':'Preventiva';
+function table(id,rows){const body=el(id);body.replaceChildren();for(const row of rows){const tr=document.createElement('tr');for(const val of row){const td=document.createElement('td');td.textContent=String(val??'');tr.append(td)}body.append(tr)}}
+function render(){
+ if(!data)return;
+ const q=el('search').value.trim().toLowerCase(),match=r=>[r.NoCliente,r.NombreCompleto,r.NoVehiculo,r.NoTarjeta,r.Placas,r.Modelo,r.NumeroEconomico].some(v=>String(v??'').toLowerCase().includes(q));
+ const rows=data.rows.filter(r=>r.Resultado==='INCLUIR'&&match(r)),review=data.rows.filter(r=>r.Resultado==='REVISAR'&&match(r)),groups=new Map();
+ for(const r of rows){const key=r.NoCliente+':'+r.FechaExpiracion;if(!groups.has(key))groups.set(key,{r,vehicles:new Set()});groups.get(key).vehicles.add(r.NoVehiculo)}
+ const unique=rs=>new Set(rs.map(r=>r.NoCliente+':'+r.NoVehiculo)).size;
+ el('total').textContent=String(unique(rows));el('clients').textContent=String(new Set(rows.map(r=>r.NoCliente)).size);el('urgent').textContent=String(unique(rows.filter(r=>r.FechaExpiracion<=data.currentCode)));
+ table('summary',[...groups.values()].sort((a,b)=>a.r.FechaExpiracion-b.r.FechaExpiracion||b.vehicles.size-a.vehicles.size).map(({r,vehicles})=>[r.NoCliente,r.NombreCompleto,vehicles.size,fmt(r.FechaExpiracion),priority(r.FechaExpiracion)]));
+ table('detail',rows.map(r=>[r.NoCliente,r.NombreCompleto,r.NoVehiculo,r.NoTarjeta,r.Modelo,r.Placas,r.NumeroEconomico,fmt(r.FechaExpiracion),priority(r.FechaExpiracion)]));
+ table('review',review.map(r=>[r.NoCliente,r.NombreCompleto,r.NoVehiculo,r.NoTarjeta,fmt(r.FechaExpiracion),r.Motivo]));
+ el('warning').textContent='Criterio provisional: autorización global y alta en una misma estación. '+data.rows.filter(r=>r.Resultado==='REVISAR').length+' registros requieren revisión en el periodo.';
+ el('review-box').hidden=!review.length;el('summary-box').hidden=el('view').value==='detail';el('detail-box').hidden=el('view').value==='summary';el('range').textContent=fmt(data.fromCode)+' — '+fmt(data.toCode)+(q?' | Filtro: '+q:'');
+}
+el('form').addEventListener('submit',async e=>{e.preventDefault();const b=el('form').querySelector('button');b.disabled=true;el('report').hidden=true;data=null;el('status').textContent='Consultando…';try{const r=await fetch('/modulos/flotillas-vencimientos/api/reporte?'+new URLSearchParams({desde:el('month').value,meses:el('period').value}),{cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'Consulta no disponible');data=j;el('report').hidden=false;el('status').textContent=j.rows.length?'Consulta completada.':'Sin vencimientos en el periodo.';render()}catch(err){el('status').textContent=err.message||'No se pudo consultar Polaris'}finally{b.disabled=false}});
+el('search').addEventListener('input',render);el('view').addEventListener('change',render);el('print').addEventListener('click',()=>window.print());
+</script>
+<style>
+.fl-controls{display:flex;align-items:end;gap:14px;flex-wrap:wrap}.fl-controls label{display:grid;gap:5px}.fl-controls input,.fl-controls select{padding:10px;border:1px solid #ddd;border-radius:8px;color:inherit;background:transparent}.fl-scroll{overflow:auto}.flotillas table{width:100%;border-collapse:collapse;font-size:.86rem}.flotillas th,.flotillas td{text-align:left;padding:10px;border-bottom:1px solid #ddd;vertical-align:top}.flotillas [hidden]{display:none!important}.fl-printhead{display:none}
+@media print{@page{size:A4 landscape;margin:12mm}:global(body){background:white!important;color:black!important}:global(.side),:global(.top),:global(.ary-install),:global(.ary-meeting-reminder),:global(.menu-scrim),:global(.ary-skip),.fl-hide,#fl-form,.section-head{display:none!important}:global(.shell),:global(.workspace){display:block!important;margin:0!important;padding:0!important}.flotillas{margin:0!important;padding:0!important;color:#111!important}.fl-printhead{display:block}.flotillas .user-card{border:0!important;box-shadow:none!important;background:white!important;padding:8px 0!important}.fl-scroll{overflow:visible}.flotillas table{font-size:8pt}.flotillas th,.flotillas td{padding:5px}.flotillas thead{display:table-header-group}.flotillas tr{break-inside:avoid}}
+</style>
