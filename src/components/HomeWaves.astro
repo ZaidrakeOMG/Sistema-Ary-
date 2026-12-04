@@ -1,0 +1,47 @@
+---
+/* Curves are generated once on the server, then animated locally with CSS. */
+const curves=Array.from({length:19},(_,i)=>{
+ const offset=i*12;
+ return {d:`M -150 ${300+offset} C 130 ${110+offset*.60}, 280 ${465+offset*.20}, 590 ${235+offset*.48} S 925 ${-30+offset*.9}, 1230 ${100+offset*.66} S 1520 ${245+offset*.5}, 1690 ${-70+offset}`,opacity:.12+i*.021};
+});
+const accents=[3,9,15];
+---
+<div class="ary-home-waves" aria-hidden="true">
+ <div class="wave-glow"></div>
+ <svg viewBox="0 0 1440 460" preserveAspectRatio="xMidYMid slice" focusable="false" class="wave-svg">
+  <defs>
+   <linearGradient id="ary-wave-ink" x1="0%" y1="70%" x2="100%" y2="15%">
+    <stop offset="0%" stop-color="#ca5d9d" stop-opacity="0"/>
+    <stop offset="42%" stop-color="#d75caa" stop-opacity=".45"/>
+    <stop offset="76%" stop-color="#f1a7d4" stop-opacity=".95"/>
+    <stop offset="100%" stop-color="#ffe0f4" stop-opacity=".20"/>
+   </linearGradient>
+   <linearGradient id="ary-wave-light" x1="0%" y1="100%" x2="100%" y2="0%">
+    <stop offset="0%" stop-color="#dd75b5" stop-opacity="0"/>
+    <stop offset="55%" stop-color="#f4a6d6"/>
+    <stop offset="100%" stop-color="#fff0fa"/>
+   </linearGradient>
+  </defs>
+  <g class="wave-field" fill="none" stroke="url(#ary-wave-ink)" stroke-width="1.05">
+   {curves.map(c=><path d={c.d} opacity={c.opacity} vector-effect="non-scaling-stroke"/>)}
+  </g>
+  <g class="wave-field wave-accents" fill="none" stroke="url(#ary-wave-light)" stroke-width="1.6" stroke-linecap="round">
+   {accents.map((i,n)=><path d={curves[i].d} pathLength="1000" class="wave-sweep" style={`--wave-delay:-${n*4}s;--wave-speed:${13+n*3}s`} vector-effect="non-scaling-stroke"/>)}
+  </g>
+ </svg>
+ <div class="wave-veil"></div>
+</div>
+<style>
+.ary-home-waves{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.wave-svg{position:absolute;inset:-12% -5%;width:110%;height:124%;overflow:visible}
+.wave-glow{position:absolute;inset:0;background:radial-gradient(ellipse at 80% 62%,#cb388b48,transparent 58%),radial-gradient(ellipse at 100% 0%,#ef9bcc22,transparent 48%);animation:ary-wave-glow 15s ease-in-out infinite alternate}
+.wave-field{transform-origin:70% 50%;animation:ary-wave-float 12s ease-in-out infinite alternate;will-change:transform}
+.wave-sweep{stroke-dasharray:62 938;stroke-dashoffset:1000;animation:ary-wave-sweep var(--wave-speed) var(--wave-delay) linear infinite;opacity:.82}
+.wave-veil{position:absolute;inset:0;background:linear-gradient(90deg,#25071df2 0%,#300a24bd 30%,#3a0a2c25 64%,transparent 100%)}
+@keyframes ary-wave-float{0%{transform:translate(-1.5%,2%) rotate(-2.5deg) scale(1.02)}100%{transform:translate(2%,-3%) rotate(2.5deg) scale(1.1)}}
+@keyframes ary-wave-sweep{to{stroke-dashoffset:0}}
+@keyframes ary-wave-glow{to{transform:translate(-3%,3%) scale(1.1);opacity:.65}}
+:global(.motion-paused) .wave-field,:global(.motion-paused) .wave-sweep,:global(.motion-paused) .wave-glow{animation-play-state:paused}
+@media(max-width:900px){.wave-veil{background:linear-gradient(90deg,#25071ded,#300a24a0 45%,#3a0a2c35)}}
+@media(prefers-reduced-motion:reduce){.wave-field,.wave-sweep,.wave-glow{animation:none!important;will-change:auto}.wave-sweep{stroke-dashoffset:330}}
+</style>
