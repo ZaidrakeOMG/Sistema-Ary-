@@ -1,0 +1,4 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+const page=readFileSync(new URL('../src/pages/index.astro',import.meta.url),'utf8');
+test('inicio sin estadísticas redundantes, conserva permisos y navegación',()=>{assert.doesNotMatch(page,/class="stats"|Aplicaciones autorizadas|Áreas de trabajo|Tipo de acceso/);assert.ok(page.includes('modules.filter(m=>canUse(user,m))'));assert.ok(page.includes('href={modulePath(m.id)}'));assert.ok(page.includes('href="/perfil"'));});
+test('partículas decorativas locales con pausa y movimiento reducido',()=>{for(const marker of ['home-particles','aria-hidden="true"','pointer-events:none','@keyframes home-drift','prefers-reduced-motion','animation-play-state:paused','Pausar partículas'])assert.ok(page.includes(marker),marker);});
