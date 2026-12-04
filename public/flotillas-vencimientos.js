@@ -65,7 +65,7 @@ $('filters').addEventListener('submit',load);$('search').addEventListener('input
  try{
  const data=await get('/api/me'),user=data.user;
  if(!user)throw new Error('No se pudo validar la sesión.');
- if(!['admin','superadmin'].includes(String(user.rol||'').trim().toLowerCase().replace(/[ _-]/g,''))){
+ if(String(user.rol||'').trim().toLowerCase().replace(/[ _-]/g,'')!=='superadmin'){
  const perms=await get('/api/apps-permitidas/'+encodeURIComponent(String(user.correo||'').trim().toLowerCase()));
  if(!Array.isArray(perms.apps)||!perms.apps.includes(APP))throw new Error('No tienes permiso para este módulo.');
  }
