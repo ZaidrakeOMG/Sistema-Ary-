@@ -1,4 +1,8 @@
 import sql from 'mssql';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import path from 'node:path';
+const execFileAsync=promisify(execFile);
 let connection;
 export const monthCode=(y,m)=>(y%100)*100+m;
 export function period(from,count){
@@ -26,4 +30,83 @@ async function pool(){
  connection=new sql.ConnectionPool(config).connect().catch(e=>{connection=undefined;throw e});
  }return connection;
 }
-export async function report(from,count){const p=period(from,count),parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Monterrey',year:'numeric',month:'numeric'}).formatToParts(new Date()),v=k=>Number(parts.find(x=>x.type===k).value);const db=await pool(),r=await db.request().input('desde',sql.Int,p.fromCode).input('hasta',sql.Int,p.toCode).query(query);return {...p,currentCode:monthCode(v('year'),v('month')),rows:r.recordset};}
+// Windows PowerShell 5.1 + System.Data.SqlClient: uses Windows TLS, not Node OpenSSL.
+ // No shell, no SQL or credentials received from HTTP. Only validated month bounds.
+export function windowsScript(){
+ return `$ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$conn = $null
+$cmd = $null
+$reader = $null
+try {
+ $cs = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
+ $cs["Data Source"] = "tcp:$env:POLARIS_HOST,$env:POLARIS_PORT"
+ $cs["Initial Catalog"] = "Polaris"
+ $cs["User ID"] = $env:POLARIS_USER
+ $cs["Password"] = $env:POLARIS_PASSWORD
+ $cs["Encrypt"] = $true
+ $cs["TrustServerCertificate"] = ($env:POLARIS_TRUST_CERT -eq "true")
+ $cs["Connect Timeout"] = 8
+ $cs["Application Name"] = "Sistema ARY Flotillas"
+ $conn = New-Object System.Data.SqlClient.SqlConnection
+ $conn.ConnectionString = $cs.ConnectionString
+ $conn.Open()
+ $cmd = $conn.CreateCommand()
+ $cmd.CommandTimeout = 20
+ $cmd.CommandText = @'
+${query}
+'@
+ $null = $cmd.Parameters.Add("@desde", [System.Data.SqlDbType]::Int)
+ $null = $cmd.Parameters.Add("@hasta", [System.Data.SqlDbType]::Int)
+ $cmd.Parameters["@desde"].Value = [int]$env:ARY_FLOTILLAS_DESDE
+ $cmd.Parameters["@hasta"].Value = [int]$env:ARY_FLOTILLAS_HASTA
+ $reader = $cmd.ExecuteReader()
+ $rows = New-Object 'System.Collections.Generic.List[object]'
+ while ($reader.Read()) {
+  $row = [ordered]@{}
+  for ($i=0; $i -lt $reader.FieldCount; $i++) {
+   if ($reader.IsDBNull($i)) { $row[$reader.GetName($i)] = $null }
+   else { $row[$reader.GetName($i)] = $reader.GetValue($i) }
+  }
+  $rows.Add($row)
+ }
+ ConvertTo-Json -InputObject ($rows.ToArray()) -Depth 4 -Compress
+} catch {
+ $ex = $_.Exception
+ while ($ex.InnerException) { $ex = $ex.InnerException }
+ $code = "ESOCKET"
+ if ($ex -is [System.Data.SqlClient.SqlException]) {
+  if ($ex.Number -eq 18456) { $code = "ELOGIN" }
+  elseif ($ex.Number -eq -2) { $code = "ETIMEOUT" }
+  elseif ($conn -and $conn.State -eq [System.Data.ConnectionState]::Open) { $code = "EREQUEST" }
+ }
+ [Console]::Error.WriteLine($code)
+ exit 1
+} finally {
+ if ($reader) { $reader.Dispose() }
+ if ($cmd) { $cmd.Dispose() }
+ if ($conn) { $conn.Dispose() }
+}`;
+}
+async function windowsRows(p){
+ const config=polarisConfig();
+ const root=process.env.SystemRoot||process.env.SYSTEMROOT||'C:\\Windows';
+ const exe=path.win32.join(root,'System32','WindowsPowerShell','v1.0','powershell.exe');
+ const inherited=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(SYSTEMROOT|WINDIR|PATH|PATHEXT|TEMP|TMP|USERPROFILE|COMSPEC|PROGRAMFILES|PROGRAMDATA|SYSTEMDRIVE|LOCALAPPDATA|APPDATA)$/i.test(k)));
+ const env={...inherited,POLARIS_HOST:config.server,POLARIS_PORT:String(config.port),POLARIS_USER:config.user,POLARIS_PASSWORD:config.password,POLARIS_TRUST_CERT:String(config.options.trustServerCertificate),ARY_FLOTILLAS_DESDE:String(p.fromCode),ARY_FLOTILLAS_HASTA:String(p.toCode)};
+ if(config.user.trim().toLowerCase()==='sa')console.warn('Flotillas: cuenta administrativa; solo se ejecuta el SELECT fijo.');
+ if(config.options.trustServerCertificate)console.warn('Flotillas: TLS cifrado, certificado no verificado según configuración local. Revisar con TI.');
+ const command=Buffer.from(windowsScript(),'utf16le').toString('base64');
+ let result;
+ try{result=await execFileAsync(exe,['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',command],{env,windowsHide:true,timeout:32000,maxBuffer:16*1024*1024,encoding:'utf8'});}
+ catch(e){const code=e.killed?'ETIMEOUT':String(e.stderr||'').trim().match(/^(ELOGIN|ETIMEOUT|ESOCKET|EREQUEST)$/)?.[1]||(e.code==='ENOENT'?'POLARIS_DRIVER':'ESOCKET');throw Object.assign(new Error('Error del controlador Windows'),{code});}
+ try{const rows=JSON.parse(result.stdout.replace(/^\uFEFF/,''));if(!Array.isArray(rows))throw Error('invalid');return rows;}
+ catch{throw Object.assign(new Error('Respuesta inválida del controlador Windows'),{code:'EREQUEST'});}
+}
+export async function report(from,count){
+ const p=period(from,count),parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Monterrey',year:'numeric',month:'numeric'}).formatToParts(new Date()),v=k=>Number(parts.find(x=>x.type===k).value);
+ let rows;
+ if(process.platform==='win32')rows=await windowsRows(p);
+ else {const db=await pool(),r=await db.request().input('desde',sql.Int,p.fromCode).input('hasta',sql.Int,p.toCode).query(query);rows=r.recordset;}
+ return {...p,currentCode:monthCode(v('year'),v('month')),rows};
+}
