@@ -2,7 +2,7 @@ import sql from 'mssql';
 import bcrypt from 'bcryptjs';
 import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import {validOrigin} from './origin.mjs';
-import { isAdmin } from './modules.mjs';
+import { isAdmin, canManageUsers, canManageTarget } from './modules.mjs';
 let connection;
 let roleTable;
 const bool=(v,d=false)=>v==null||v===''?d:['true','1','yes','on','y'].includes(String(v).trim().toLowerCase());
@@ -50,13 +50,13 @@ export async function session(cookies){
 export function setSession(cookies,user){cookies.set(cookie,token(user),{path:'/',httpOnly:true,sameSite:'strict',secure:env('ARY_SECURE_COOKIE')!=='false',maxAge:28800})}
 export function clearSession(cookies){cookies.delete(cookie,{path:'/'})}
 export function sameOrigin(request){return validOrigin(request.headers.get('origin'),env('ARY_PUBLIC_ORIGIN'));}
-export async function listUsers(actor){if(!isAdmin(actor))throw new Error('Sin autorización');const p=await db(),t=await rolesTable();const r=await p.request().query('SELECT u.id,u.nombre_completo,u.correo,u.activo,u.apps_permitidas,(SELECT TOP 1 r.nombre FROM '+t+' ur JOIN dbo.roles r ON r.id=ur.rol_id WHERE ur.usuario_id=u.id ORDER BY ur.id DESC) rol FROM dbo.usuarios u ORDER BY u.nombre_completo');return r.recordset.map(clean)}
+export async function listUsers(actor){if(!canManageUsers(actor))throw new Error('Sin autorización');const p=await db(),t=await rolesTable();const r=await p.request().query('SELECT u.id,u.nombre_completo,u.correo,u.activo,u.apps_permitidas,(SELECT TOP 1 r.nombre FROM '+t+' ur JOIN dbo.roles r ON r.id=ur.rol_id WHERE ur.usuario_id=u.id ORDER BY ur.id DESC) rol FROM dbo.usuarios u ORDER BY u.nombre_completo');return r.recordset.map(clean).filter(u=>isAdmin(actor)||canManageTarget(actor,u,'permisos'))}
 export async function updateUser(actor,body,allowed){
- if(!isAdmin(actor))throw new Error('Sin autorización');
+ if(!canManageUsers(actor))throw new Error('Sin autorización');
  const id=Number(body.id),p=await db();
  if(!Number.isInteger(id)||id<1)throw new Error('Usuario inválido');
  const target=await readUser('id',id);if(!target)throw new Error('Usuario no encontrado');
- if(String(target.rol||'').toLowerCase()==='superadmin'&&id!==actor.id)throw new Error('Cuenta protegida');
+ if(!canManageTarget(actor,target,body.action))throw new Error('Cuenta protegida');
  if(body.action==='permisos'){
   const current=apps(target.apps_permitidas).filter(a=>!allowed.includes(a));
   const selected=(Array.isArray(body.apps)?body.apps:[]).filter(a=>allowed.includes(a));
@@ -66,18 +66,24 @@ export async function updateUser(actor,body,allowed){
   await p.request().input('id',sql.Int,id).input('activo',sql.Bit,body.activo===true).query('UPDATE dbo.usuarios SET activo=@activo WHERE id=@id');
  }else if(body.action==='rol'){
   if(id===actor.id||String(target.rol||'').toLowerCase()==='superadmin')throw new Error('Cuenta protegida');
-  const rol=String(body.rol||'');if(!['contador','cajero','supervisor','colaborador'].includes(rol))throw new Error('Rol inválido');
+  const rol=String(body.rol||'');if(!['admin','contador','cajero','supervisor','colaborador'].includes(rol))throw new Error('Rol inválido');
   const t=await rolesTable(),tx=new sql.Transaction(p);await tx.begin();try{const r=await new sql.Request(tx).input('rol',sql.NVarChar(50),rol).query('SELECT id FROM dbo.roles WHERE nombre=@rol');if(!r.recordset.length)throw new Error('Rol no disponible');await new sql.Request(tx).input('uid',sql.Int,id).query('DELETE FROM '+t+' WHERE usuario_id=@uid');await new sql.Request(tx).input('uid',sql.Int,id).input('rid',sql.Int,r.recordset[0].id).query('INSERT INTO '+t+'(usuario_id,rol_id) VALUES(@uid,@rid)');await tx.commit();}catch(e){await tx.rollback();throw e;}
  }else if(body.action==='password'){
   const pass=String(body.password||'');if(pass.length<12||Buffer.byteLength(pass)>72)throw new Error('Usa entre 12 y 72 caracteres');
   await p.request().input('id',sql.Int,id).input('hash',sql.NVarChar(255),await bcrypt.hash(pass,12)).query('UPDATE dbo.usuarios SET contrasena_hash=@hash WHERE id=@id');
+ }else if(body.action==='eliminar'){
+ if(!isAdmin(actor)||id===actor.id||String(target.rol||'').toLowerCase()==='superadmin')throw new Error('Cuenta protegida');
+ const t=await rolesTable(),tx=new sql.Transaction(p);await tx.begin();
+ try{await new sql.Request(tx).input('uid',sql.Int,id).query('DELETE FROM '+t+' WHERE usuario_id=@uid');
+ await new sql.Request(tx).input('uid',sql.Int,id).query('DELETE FROM dbo.usuarios WHERE id=@uid');
+ await tx.commit();}catch(e){await tx.rollback();throw new Error('No se puede eliminar una cuenta con historial relacionado; desactívala');}
  }else throw new Error('Acción inválida');
 }
 
 export async function createUser(actor,body,allowed){
  if(!isAdmin(actor))throw new Error('Sin autorización');
  const nombre=String(body.nombre||'').trim(),correo=String(body.correo||'').trim().toLowerCase(),password=String(body.password||''),rol=String(body.rol||'').trim();
- if(!nombre||nombre.length>150||!/^\S+@\S+\.\S+$/.test(correo)||correo.length>100||password.length<12||Buffer.byteLength(password)>72||!['contador','cajero','supervisor','colaborador'].includes(rol))throw new Error('Datos inválidos');
+ if(!nombre||nombre.length>150||!/^\S+@\S+\.\S+$/.test(correo)||correo.length>100||password.length<12||Buffer.byteLength(password)>72||!['admin','contador','cajero','supervisor','colaborador'].includes(rol))throw new Error('Datos inválidos');
  const p=await db(),t=await rolesTable(),hash=await bcrypt.hash(password,12);
  const selected=(Array.isArray(body.apps)?body.apps:[]).filter(a=>allowed.includes(a));
  const tx=new sql.Transaction(p);await tx.begin();
