@@ -8,20 +8,24 @@ const meeting=await loadMeeting();
 const weekly=weeklyMeeting();
 ---
 <Shell title="Reuniones ARY">
- <section class="content ary-meetings">
-  <header class="meeting-hero"><div><span class="eyebrow">ARY CONNECT · VIDEOCONFERENCIAS</span><h1>Conectemos.</h1><p>Un espacio para reunir al equipo y coordinar la operación.</p></div><Icon name="video"/></header>
-  <div class="meeting-grid">
-   <article class="user-card meeting-room">
-    <div class="meeting-title"><Icon name="video"/><div><span class="eyebrow">GOOGLE MEET</span><h2>Reunión semanal ARY</h2></div></div>
-    <div class="meeting-date"><Icon name="calendar"/><div><small>PRÓXIMO MARTES</small><strong data-meeting-next>{weekly.label}</strong><span>{meeting?.time?meeting.time+' h · Torreón':'Hora por confirmar · Torreón'}</span></div></div>
-    <p>El aviso de los martes es un recordatorio, no una confirmación de que haya una llamada en curso.</p>
-    {meeting?<a class="primary meeting-join" href={meeting.url} target="_blank" rel="noopener noreferrer"><Icon name="video"/>Unirme a Google Meet <Icon name="arrow"/></a>:<p>Sala pendiente de configurar. El administrador puede ejecutar CONFIGURAR_REUNION_ARY.bat en el servidor.</p>}
-   </article>
-   <aside class="user-card meeting-details">
-    <div class="meeting-title"><Icon name="phone"/><h2>Acceso telefónico</h2></div>
-    {meeting?.phone?<><small>Número de acceso</small><strong>{meeting.phone}</strong>{meeting.pin&&<><small>PIN de la reunión</small><strong>{meeting.pin}</strong></>}{meeting.more&&<a class="outline" href={meeting.more} target="_blank" rel="noopener noreferrer">Más números <Icon name="arrow"/></a>}</>:<p>No hay acceso telefónico configurado.</p>}
-    <hr/><h3>Antes de entrar</h3><p>Comprueba tu micrófono, cámara y cuenta de Google. El organizador controla el acceso a la reunión.</p>
-   </aside>
+ <section class="content ary-meetings ar-meet">
+  <header class="ar-meet-head"><div><span class="ar-meet-kicker">Colaboración / Videoconferencias</span><h1>Reuniones de equipo</h1><p>Coordina la operación y accede a la sala semanal de Grupo ARY.</p></div><span class="ar-meet-access"><Icon name="audit"/> Acceso autorizado</span></header>
+  <div class="ar-meet-grid">
+    <article class="ar-meet-room">
+      <div class="ar-meet-cover"><div><span class="ar-meet-cover-label">SALA DE EQUIPO</span><h2>Reunión semanal ARY</h2><p>Google Meet · Grupo ARY</p></div><span class="ar-meet-video"><Icon name="video"/></span></div>
+      <div class="ar-meet-body"><div class="ar-meet-date"><span class="ar-meet-icon"><Icon name="calendar"/></span><div><small>PRÓXIMO MARTES</small><strong data-meeting-next>{weekly.label}</strong><p>{meeting?.time?meeting.time+' h · Torreón':'Hora por confirmar · Torreón'}</p></div></div>
+      <div class="ar-meet-line"><span>Disponibilidad de sala</span><strong>{meeting?'Enlace configurado':'Pendiente de configurar'}</strong></div><div class="ar-meet-line"><span>Frecuencia</span><strong>Semanal · Martes</strong></div>
+      {meeting?<a class="primary ar-meet-join" href={meeting.url} target="_blank" rel="noopener noreferrer"><Icon name="video"/> Unirme a Google Meet <Icon name="arrow"/></a>:<p class="ar-meet-hint">El administrador puede configurar la sala con CONFIGURAR_REUNION_ARY.bat en el servidor.</p>}
+      <p class="ar-meet-hint">La fecha es un recordatorio semanal; no confirma que una llamada esté en curso.</p></div>
+    </article>
+    <aside class="ar-meet-side">
+      <article class="ar-meet-card"><div class="ar-meet-cardtitle"><span class="ar-meet-icon"><Icon name="phone"/></span><div><h2>Acceso telefónico</h2><p>Alternativa a la videollamada</p></div></div>
+      {meeting?.phone?<><div class="ar-meet-number"><small>Número de acceso</small><strong>{meeting.phone}</strong></div>{meeting.pin&&<div class="ar-meet-number"><small>PIN de la reunión</small><strong>{meeting.pin}</strong></div>}{meeting.more&&<a class="outline" href={meeting.more} target="_blank" rel="noopener noreferrer">Más números <Icon name="arrow"/></a>}</>:<p class="ar-meet-hint">No hay acceso telefónico configurado.</p>}</article>
+      <article class="ar-meet-card"><div class="ar-meet-cardtitle"><span class="ar-meet-icon"><Icon name="review"/></span><div><h2>Antes de entrar</h2><p>Prepara tu equipo</p></div></div><ul class="ar-meet-check"><li>Comprueba el micrófono y la cámara.</li><li>Inicia sesión con tu cuenta de Google.</li><li>Confirma el horario con el organizador.</li></ul><p class="ar-meet-hint">El organizador controla la admisión a Google Meet.</p></article>
+    </aside>
   </div>
- </section>
+</section>
 </Shell>
+<style>
+.ar-meet{max-width:1250px}.ar-meet-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px;flex-wrap:wrap}.ar-meet-kicker{font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.09em;color:var(--ary-accent)}.ar-meet-head h1{font-size:clamp(30px,3vw,42px);margin:8px 0}.ar-meet-head p,.ar-meet-cardtitle p{font-size:13px;color:var(--ary-muted)}.ar-meet-access{display:flex;align-items:center;gap:8px;color:var(--ary-muted);font-size:12px}.ar-meet-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(250px,1fr);gap:18px;align-items:start}.ar-meet-room,.ar-meet-card{background:var(--ary-surface);border:1px solid var(--ary-line);border-radius:18px;min-width:0;overflow:hidden}.ar-meet-cover{background:linear-gradient(125deg,#2c051d,#791653);padding:30px;color:white;display:flex;align-items:center;justify-content:space-between;gap:12px}.ar-meet-cover h2{font-size:clamp(23px,3vw,32px);margin:8px 0}.ar-meet-cover p{color:#f4d4e9;font-size:13px}.ar-meet-cover-label{font-size:11px;letter-spacing:.13em;color:#f4c4e4;font-weight:700}.ar-meet-video{width:65px;height:65px;border:1px solid #ffffff35;background:#ffffff14;border-radius:20px;display:grid;place-items:center;flex:none}.ar-meet-video :global(svg){width:34px;height:34px}.ar-meet-body,.ar-meet-card{padding:24px}.ar-meet-date{display:flex;gap:13px;align-items:center;margin-bottom:20px}.ar-meet-icon{display:grid;place-items:center;background:var(--ary-soft);color:var(--ary-accent);width:44px;height:44px;border-radius:12px;flex:none}.ar-meet-date strong{display:block;font-size:22px;letter-spacing:-.025em}.ar-meet-date small{font-size:10px;font-weight:750;letter-spacing:.07em}.ar-meet-date p{font-size:13px;color:var(--ary-muted)}.ar-meet-line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--ary-line);font-size:13px}.ar-meet-line span{color:var(--ary-muted)}.ar-meet-line strong{text-align:right}.ar-meet-join{margin-top:16px;width:100%;min-height:48px}.ar-meet-join :global(svg:last-child){margin-left:auto}.ar-meet-hint{font-size:12px;color:var(--ary-muted);line-height:1.6;margin-top:14px}.ar-meet-side{display:grid;gap:16px}.ar-meet-cardtitle{display:flex;gap:12px;align-items:center;margin-bottom:18px}.ar-meet-cardtitle h2{font-size:18px}.ar-meet-number{padding:12px 0;border-top:1px solid var(--ary-line)}.ar-meet-number strong{display:block;font-size:20px;margin-top:4px;overflow-wrap:anywhere}.ar-meet-check{padding-left:20px;margin:0;color:var(--ary-ink);font-size:13px;line-height:1.9}.ar-meet-card .outline{margin-top:8px}@media(max-width:850px){.ar-meet-grid{grid-template-columns:1fr}}@media(max-width:500px){.ar-meet-body,.ar-meet-card,.ar-meet-cover{padding:18px}.ar-meet-video{display:none}}
+</style>

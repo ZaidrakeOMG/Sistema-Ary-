@@ -1,0 +1,5 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+test('directorio separado de edición, permisos y seguridad',()=>{const s=read('src/pages/admin.astro');for(const x of ['ar-directory-list','ar-editor','data-tab-panel="permissions"','data-tab-panel="account"','canManageTarget','/api/admin','data-action="permisos"'])assert.ok(s.includes(x),x);});
+test('monitor nativo conserva lectura, filtros y actualización periódica',()=>{const s=read('src/pages/modulos/facturacion-monitor/index.astro');for(const x of ['bm-job-search','bm-refresh','bm-queue','data-panel="folios"','data-panel="logs"','8000','/modulos/facturacion-monitor/api/'])assert.ok(s.includes(x),x);assert.doesNotMatch(s,/<iframe\b|method\s*:\s*['"]POST/i);});
+test('reuniones conserva autorización y sala configurada',()=>{const s=read('src/pages/reuniones.astro');assert.ok(s.includes("canUse(Astro.locals.user,moduleById('reuniones'))"));assert.ok(s.includes('data-meeting-next'));assert.ok(s.includes('href={meeting.url}'));});
