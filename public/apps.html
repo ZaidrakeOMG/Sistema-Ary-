@@ -285,7 +285,7 @@
 
     <div class="drawer-footer">
       <button id="saveAccess" class="save-btn">Guardar permisos</button>
-      <div class="hint">Solo administradores</div>
+      <div class="hint">Admin: accesos y contraseñas de usuarios. Super Admin: gestión completa.</div>
     </div>
   </aside>
 
@@ -305,7 +305,7 @@
       return;
     }
 
-    let user = JSON.parse(localStorage.getItem('user') || '{}');
+    let user = {};
 
     async function safeJson(resp) {
       const text = await resp.text();
@@ -318,8 +318,8 @@
       if (meResp.ok && meData.user) {
         user = meData.user;
         localStorage.setItem('user', JSON.stringify(user));
-      }
-    } catch {}
+      } else { throw new Error('Sesión inválida'); }
+    } catch { location.replace('/login.html'); return; }
 
     document.getElementById('logoutBtn')?.addEventListener('click', () => {
       if (confirm('¿Deseas cerrar sesión?')) {
@@ -329,7 +329,12 @@
       }
     });
 
-    const isAdmin = String(user.rol || '').trim().toLowerCase() === 'admin';
+    const roleOf = value => String(value || '').trim().toLowerCase().replace(/[ _-]/g, '');
+    const isSuper = roleOf(user.rol) === 'superadmin';
+    const isAdmin = isSuper || roleOf(user.rol) === 'admin';
+    let target = null;
+    const canManage = () => target && target.correo === (emailInput.value || '').trim().toLowerCase() && (isSuper || ['user','usuario'].includes(roleOf(target.rol)));
+    if (isAdmin) document.getElementById('adminToggle').textContent = isSuper ? 'Super Admin' : 'Admin';
 
     const adminBtn = document.getElementById('adminToggle');
     const drawer = document.getElementById('adminDrawer');
@@ -384,8 +389,10 @@
     }
 
     function setAdminOpsVisible(v){
-      if (adminOps) adminOps.style.display = v ? '' : 'none';
+      if (adminOps) adminOps.style.display = v && isSuper ? '' : 'none';
       if (passBox) passBox.style.display = v ? '' : 'none';
+      document.getElementById('saveAccess').disabled = !v;
+      checkboxes().forEach(chk => { chk.disabled = !v; });
     }
 
     function setMeta(userInfo){
@@ -413,6 +420,8 @@
 
     async function cargarUsuarioAdmin(correo){
       const c = (correo || '').trim().toLowerCase();
+      target = null;
+      setAdminOpsVisible(false);
 
       if (!c) {
         setMetaVisible(false);
@@ -435,8 +444,10 @@
           return;
         }
 
+        if (c !== (emailInput.value || '').trim().toLowerCase()) return;
+        target = { correo: c, rol: data.rol };
         setMeta(data);
-        setAdminOpsVisible(true);
+        setAdminOpsVisible(Boolean(canManage()));
         marcarApps(Array.isArray(data.apps) ? data.apps : []);
       } catch {
         setMetaVisible(false);
@@ -445,15 +456,18 @@
       }
     }
 
+    setAdminOpsVisible(false);
     let t = null;
     emailInput?.addEventListener('input', () => {
+      target = null;
+      setAdminOpsVisible(false);
       clearTimeout(t);
       t = setTimeout(() => cargarUsuarioAdmin(emailInput.value), 320);
     });
     emailInput?.addEventListener('change', () => cargarUsuarioAdmin(emailInput.value));
 
     document.getElementById('saveAccess')?.addEventListener('click', async () => {
-      if (!isAdmin) return alert('Solo administradores');
+      if (!isAdmin || !canManage()) return alert('Selecciona un usuario permitido');
       const correo = (emailInput?.value || '').trim().toLowerCase();
       if (!correo) return alert('Ingresa un correo válido');
 
@@ -476,7 +490,7 @@
     });
 
     btnPass?.addEventListener('click', async () => {
-      if (!isAdmin) return alert('Solo administradores');
+      if (!isAdmin || !canManage()) return alert('Selecciona un usuario permitido');
       const correo = (emailInput?.value || '').trim().toLowerCase();
       const pass = String(newPass?.value || '');
 
@@ -501,7 +515,7 @@
     });
 
     btnDesactivar?.addEventListener('click', async () => {
-      if (!isAdmin) return alert('Solo administradores');
+      if (!isSuper || !canManage()) return alert('Selecciona un usuario permitido');
       const correo = (emailInput?.value || '').trim().toLowerCase();
       if (!correo) return alert('Ingresa un correo');
       if (!confirm('¿Desactivar este usuario?')) return;
@@ -521,7 +535,7 @@
     });
 
     btnActivar?.addEventListener('click', async () => {
-      if (!isAdmin) return alert('Solo administradores');
+      if (!isSuper || !canManage()) return alert('Selecciona un usuario permitido');
       const correo = (emailInput?.value || '').trim().toLowerCase();
       if (!correo) return alert('Ingresa un correo');
       if (!confirm('¿Activar este usuario?')) return;
@@ -541,7 +555,7 @@
     });
 
     btnEliminar?.addEventListener('click', async () => {
-      if (!isAdmin) return alert('Solo administradores');
+      if (!isSuper || !canManage()) return alert('Selecciona un usuario permitido');
       const correo = (emailInput?.value || '').trim().toLowerCase();
       if (!correo) return alert('Ingresa un correo');
 
