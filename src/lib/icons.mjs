@@ -6,6 +6,7 @@ const paths=Object.freeze({
  review:'M9 4H5v17h14V4h-4 M9 2h6v5H9z M8 13l2 2 5-5 M8 18h8',
  people:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M22 21v-2a4 4 0 0 0-4-4 M16 3a4 4 0 0 1 0 8',
  audit:'M12 2 3 6v6c0 5 4 8 9 10 5-2 9-5 9-10V6z M8 12l3 3 5-6',
+ card:'M3 5h18v14H3z M3 10h18 M7 15h4',
  fuel:'M3 21h13 M5 21V4h9v17 M5 10h9 M14 13h2a2 2 0 0 1 2 2v3a2 2 0 0 0 4 0V9l-3-3 M19 6v5h3',
  video:'M3 5h13v14H3z M16 10l5-3v10l-5-3',
  calendar:'M3 5h18v16H3z M7 2v6 M17 2v6 M3 11h18',
@@ -22,7 +23,7 @@ const paths=Object.freeze({
  monitor:'M3 4h18v13H3z M8 21h8 M12 17v4',
  search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6',
 });
-const moduleIcons=Object.freeze({'examen':'exam','capacitacion-nuevos':'training','revision-encargados':'review','evaluacion-promotores':'people','auditoria-estacion':'audit','inventarios-combustible':'fuel'});
+const moduleIcons=Object.freeze({'examen':'exam','capacitacion-nuevos':'training','revision-encargados':'review','evaluacion-promotores':'people','auditoria-estacion':'audit','inventarios-combustible':'fuel','flotillas-vencimientos':'card'});
 export const iconForModule=id=>Object.hasOwn(moduleIcons,id)?moduleIcons[id]:'tools';
 export function iconSvg(name){
  const d=Object.hasOwn(paths,name)?paths[name]:paths.tools;
