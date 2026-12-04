@@ -1,4 +1,4 @@
-import {modulePath,modules,canUse,isAdmin} from './modules.mjs';
+import {modulePath,modules,canUse,canManageUsers} from './modules.mjs';
 import {iconSvg,iconForModule} from './icons.mjs';
 const rootPattern = /(["'`])\/(?!\/)(?=(?:api(?:[/?]|["'`])|uploads\/|imagenes\/|submit\b|(?:index|abitacora|bitacora|apendientes|pendientesjg|aprobar|ajustes|detalle|reportes|pipas|costos|ayuda)\.html\b|(?:pendientesjg|pendientes|aprobar|ajustes|detalle|bitacora|reportes)(?:[/?]|["'`])|[\w.-]+\.(?:js|css|mp3|png|jpg|ico)\b))/gi;
 export function rewriteSource(s,id){
@@ -19,7 +19,7 @@ export function rewritePayload(value,id){
 }
 export const escapeHtml=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 export function renderModuleBar(m,user){
- const menu=modules.filter(x=>canUse(user,x)).map(x=>'<a href="'+modulePath(x.id)+'"'+(x.id===m.id?' aria-current="page"':'')+'>'+iconSvg(iconForModule(x.id))+escapeHtml(x.name)+'</a>').join('')+'<a href="/colaboracion">'+iconSvg('chat')+'Contactos y mensajes</a><a href="/reuniones">'+iconSvg('video')+'Reuniones <span class="ary-meeting-today" data-meeting-today hidden>Hoy</span></a><a href="/pdf">'+iconSvg('tools')+'Herramientas PDF</a>'+(isAdmin(user)?'<a href="/admin">'+iconSvg('audit')+'Usuarios y permisos</a>':'');
+ const menu=modules.filter(x=>x.id!=='reuniones'&&canUse(user,x)).map(x=>'<a href="'+modulePath(x.id)+'"'+(x.id===m.id?' aria-current="page"':'')+'>'+iconSvg(iconForModule(x.id))+escapeHtml(x.name)+'</a>').join('')+'<a href="/colaboracion">'+iconSvg('chat')+'Contactos y mensajes</a>'+(modules.some(x=>x.id==='reuniones'&&canUse(user,x))?'<a href="/reuniones">'+iconSvg('video')+'Reuniones <span class="ary-meeting-today" data-meeting-today hidden>Hoy</span></a>':'')+'<a href="/pdf">'+iconSvg('tools')+'Herramientas PDF</a>'+(canManageUsers(user)?'<a href="/admin">'+iconSvg('audit')+'Usuarios y permisos</a>':'');
  const profile='<a class="ary-profile-link" href="/perfil">'+(user?.foto?'<img class="ary-profile-photo" src="/api/foto/'+Number(user.id)+'" alt="">':iconSvg('user'))+'<span>Mi perfil</span></a>';
  return '<nav id="ary-module-bar" aria-label="Sistema ARY"><a href="/"><img src="/ary-logo.png" alt="ARY"> <span>Centro de aplicaciones</span></a><strong>'+iconSvg(iconForModule(m.id))+escapeHtml(m.name)+'</strong><details class="ary-module-menu"><summary>'+iconSvg('menu')+'<span>Aplicaciones</span>'+iconSvg('chevron')+'</summary><div>'+menu+'</div></details>'+profile+'<button class="ary-theme-toggle" type="button" data-ary-theme-toggle aria-label="Cambiar apariencia" title="Cambiar apariencia">'+iconSvg('moon')+'</button><a class="ary-chat-module" href="/colaboracion" aria-label="Mensajes" title="Mensajes">'+iconSvg('chat')+'</a><form action="/api/logout" method="post"><button type="submit">'+iconSvg('logout')+'<span>Cerrar sesión</span></button></form></nav>';
 }
