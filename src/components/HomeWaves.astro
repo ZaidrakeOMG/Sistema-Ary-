@@ -3,7 +3,6 @@ const {mode='waves'}=Astro.props;
 ---
 <div class="ary-motion-layer" data-ary-motion={mode}>
  <canvas class="ary-motion-canvas" aria-hidden="true"></canvas>
- <button type="button" class="ary-motion-toggle" aria-pressed="false" aria-label="Pausar animación" title="Pausar animación"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
 </div>
 <script>
  import {mountMotion} from '../lib/home-motion.mjs';
@@ -12,6 +11,4 @@ const {mode='waves'}=Astro.props;
 <style>
 .ary-motion-layer{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .ary-motion-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none}
-.ary-motion-toggle{position:absolute;bottom:12px;right:14px;width:34px;height:34px;display:grid;place-items:center;border:1px solid #ffffff45;border-radius:9px;background:#26081e70;color:white;cursor:pointer;pointer-events:auto;z-index:3}
-.ary-motion-toggle:hover{background:#ffffff28}.ary-motion-toggle:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </style>

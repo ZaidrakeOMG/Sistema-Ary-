@@ -37,11 +37,10 @@ function paint(ctx,width,height,mode,t,particles,pointer){
 }
 export function mountMotion(layer){
  if(layer.dataset.motionMounted)return;
- const host=layer.parentElement,canvas=layer.querySelector('canvas'),button=layer.querySelector('button'),ctx=canvas?.getContext('2d');
- if(!host||!ctx||!button)return;layer.dataset.motionMounted='true';
+ const host=layer.parentElement,canvas=layer.querySelector('canvas'),ctx=canvas?.getContext('2d');
+ if(!host||!ctx)return;layer.dataset.motionMounted='true';
  const mode=layer.dataset.aryMotion,media=window.matchMedia('(prefers-reduced-motion: reduce)');
- let paused=media.matches,manual=false,visible=true,w=0,h=0,particles=[],pointer=null,t=0,last=0,frame=0;
- function syncButton(){const label=paused?'Activar animación':'Pausar animación';button.setAttribute('aria-pressed',String(paused));button.setAttribute('aria-label',label);button.title=label;button.querySelector('path')?.setAttribute('d',paused?'M8 5l12 7-12 7z':'M9 5v14M15 5v14');}
+ let paused=media.matches,visible=true,w=0,h=0,particles=[],pointer=null,t=0,last=0,frame=0;
  function draw(){if(w&&h)paint(ctx,w,h,mode,t,particles,pointer);}
  function stop(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;}
  function tick(now){frame=0;if(paused||!visible||document.hidden)return;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;t+=dt;advanceParticles(particles,w,h,dt,pointer);draw();frame=requestAnimationFrame(tick);}
@@ -49,10 +48,9 @@ export function mountMotion(layer){
  function resize(){const rect=host.getBoundingClientRect(),nw=Math.round(rect.width),nh=Math.round(rect.height);if(nw<1||nh<1){stop();return;}const ratio=Math.min(window.devicePixelRatio||1,2);if(nw===w&&nh===h&&canvas.width===Math.round(nw*ratio)&&canvas.height===Math.round(nh*ratio))return;w=nw;h=nh;canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);ctx.setTransform(ratio,0,0,ratio,0,0);particles=makeParticles(w,h,mode);pointer=null;draw();start();}
  host.addEventListener('pointermove',e=>{if(paused||e.pointerType==='touch')return;const r=host.getBoundingClientRect();pointer={x:e.clientX-r.left,y:e.clientY-r.top};},{passive:true});
  host.addEventListener('pointerleave',()=>{pointer=null;});
- button.addEventListener('click',()=>{manual=true;paused=!paused;pointer=null;syncButton();if(paused){stop();draw();}else start();});
- media.addEventListener?.('change',e=>{if(manual)return;paused=e.matches;syncButton();if(paused){pointer=null;stop();draw();}else start();});
+ media.addEventListener?.('change',e=>{paused=e.matches;if(paused){pointer=null;stop();draw();}else start();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden){pointer=null;stop();}else{resize();start();}});
  if(typeof ResizeObserver==='function')new ResizeObserver(resize).observe(host);else window.addEventListener('resize',resize);
  if(typeof IntersectionObserver==='function')new IntersectionObserver(entries=>{visible=entries[0]?.isIntersecting??true;if(visible){resize();start();}else{pointer=null;stop();}}).observe(host);
- syncButton();resize();start();
+ resize();start();
 }
