@@ -589,7 +589,7 @@
       const permitidas = new Set(apps.map(a => String(a)));
 
       document.querySelectorAll('.app-card').forEach(card => {
-        if (!isAdmin) {
+        if (!isSuper) {
           card.style.display = permitidas.has(card.dataset.app) ? '' : 'none';
         } else {
           card.style.display = '';
