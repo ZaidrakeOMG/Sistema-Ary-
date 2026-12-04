@@ -1,0 +1,3 @@
+import {canUse,moduleById} from '../../../../lib/modules.mjs';
+import {report,period} from '../../../../lib/flotillas.mjs';
+export async function GET({url,locals}){if(!canUse(locals.user,moduleById('flotillas-vencimientos')))return Response.json({error:'Acceso restringido'},{status:403});const from=url.searchParams.get('desde'),count=Number(url.searchParams.get('meses'));try{period(from,count)}catch{return Response.json({error:'Periodo inválido'},{status:400})}try{return Response.json(await report(from,count),{headers:{'Cache-Control':'no-store'}})}catch(e){console.error('Flotillas:',e.code||e.message);return Response.json({error:'Polaris no disponible. Verifica la conexión de solo lectura con TI.'},{status:503})}}
