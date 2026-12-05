@@ -10,17 +10,26 @@ export function period(from,count,includeEarlier=false){
  const [y,m]=from.split('-').map(Number),end=new Date(Date.UTC(y,m+count-2,1));if(end.getUTCFullYear()>2099)throw Error('Periodo fuera de rango');
  return {fromCode:includeEarlier?1:monthCode(y,m),toCode:monthCode(end.getUTCFullYear(),end.getUTCMonth()+1)};
 }
-export const query=`SELECT c.NoCliente,c.NombreCompleto,v.NoVehiculo,v.NoTarjeta,v.Modelo,v.Placas,v.NumeroEconomico,v.FechaExpiracion,v.TipoTarjeta,
- CASE WHEN EXISTS(SELECT 1 FROM [Polaris].[dbo].[rVehiculos] rv INNER JOIN [Polaris].[dbo].[rClientes] rc ON rc.NoCliente=rv.NoCliente AND rc.NoEs=rv.NoEs WHERE rv.NoCliente=v.NoCliente AND rv.NoVehiculo=v.NoVehiculo AND rv.Baja=0 AND rc.Baja=0) THEN 1 ELSE 0 END EstacionConfirmada
- FROM [Polaris].[dbo].[Vehiculos] v INNER JOIN [Polaris].[dbo].[Clientes] c ON c.NoCliente=v.NoCliente
- WHERE c.Autorizado=1 AND v.Autorizado=1 AND v.FechaExpiracion BETWEEN @desde AND @hasta AND v.FechaExpiracion%100 BETWEEN 1 AND 12 ORDER BY v.FechaExpiracion,c.NoCliente,v.NoVehiculo`;
-export function classifyRow(row){
- const reasons=[];
- if(String(row.TipoTarjeta??'').trim()!=='C')reasons.push('Tipo de tarjeta sin validar');
- if(!(Number(row.NoTarjeta)>0))reasons.push('Tarjeta sin confirmar');
- if(Number(row.EstacionConfirmada)!==1)reasons.push('Sin coincidencia de alta por estación');
- return {...row,Resultado:reasons.length?'REVISAR':'INCLUIR',Motivo:reasons.join('; ')};
-}
+export const query=`SELECT c.NoCliente,c.NombreCompleto,v.NoVehiculo,v.NoTarjeta,v.Modelo,v.Placas,v.NumeroEconomico,
+ CASE WHEN c.Autorizado=1 THEN 'ACTIVO' ELSE 'INACTIVO' END AS EstadoCliente,
+ CASE WHEN v.Autorizado=1 THEN 'ACTIVO' ELSE 'INACTIVO' END AS EstadoVehiculo,
+ v.FechaExpiracion, v.FechaExpiracion AS CodigoExpiracion,
+ CASE v.FechaExpiracion%100
+ WHEN 1 THEN 'Enero' WHEN 2 THEN 'Febrero' WHEN 3 THEN 'Marzo' WHEN 4 THEN 'Abril'
+ WHEN 5 THEN 'Mayo' WHEN 6 THEN 'Junio' WHEN 7 THEN 'Julio' WHEN 8 THEN 'Agosto'
+ WHEN 9 THEN 'Septiembre' WHEN 10 THEN 'Octubre' WHEN 11 THEN 'Noviembre' WHEN 12 THEN 'Diciembre'
+ END + ' de ' + CAST(2000+v.FechaExpiracion/100 AS VARCHAR(4)) AS Vencimiento,
+ CASE WHEN v.FechaExpiracion<(YEAR(GETDATE())%100)*100+MONTH(GETDATE()) THEN 'VENCIDA'
+ WHEN v.FechaExpiracion=(YEAR(GETDATE())%100)*100+MONTH(GETDATE()) THEN 'VENCE ESTE MES'
+ ELSE 'VIGENTE' END AS EstadoTarjeta
+ FROM [Polaris].[dbo].[Vehiculos] v INNER JOIN [Polaris].[dbo].[Clientes] c ON v.NoCliente=c.NoCliente
+ WHERE c.Autorizado=1 AND v.Autorizado=1 AND v.TipoTarjeta='C' AND v.NoTarjeta>0
+ AND EXISTS(SELECT 1 FROM [Polaris].[dbo].[rClientes] rc INNER JOIN [Polaris].[dbo].[rVehiculos] rv
+ ON rc.NoCliente=rv.NoCliente AND rc.NoEs=rv.NoEs
+ WHERE rc.NoCliente=c.NoCliente AND rv.NoVehiculo=v.NoVehiculo AND rc.Baja=0 AND rv.Baja=0)
+ AND v.FechaExpiracion BETWEEN @desde AND @hasta AND v.FechaExpiracion%100 BETWEEN 1 AND 12
+ ORDER BY v.FechaExpiracion ASC,c.NoCliente ASC,v.NoVehiculo ASC`;
+export const allPeriod=()=>({fromCode:1,toCode:9912});
 const flag=(v,fallback)=>v==null||v===''?fallback:['true','1','yes','on'].includes(String(v).trim().toLowerCase());
 export function polarisConfig(env=process.env){
  const {POLARIS_HOST:server,POLARIS_PORT='1433',POLARIS_USER:user,POLARIS_PASSWORD:password}=env;
@@ -80,7 +89,7 @@ ${query}
  ConvertTo-Json -InputObject ($rows.ToArray()) -Depth 4 -Compress
 } catch {
  $ex = $_.Exception
- while ($ex.InnerException) { $ex = $ex.InnerException }
+ while ($ex.InnerException -and -not ($ex -is [System.Data.SqlClient.SqlException])) { $ex = $ex.InnerException }
  $code = "ESOCKET"
  if ($ex -is [System.Data.SqlClient.SqlException]) {
   if ($ex.Number -eq 18456) { $code = "ELOGIN" }
@@ -110,10 +119,10 @@ async function windowsRows(p){
  try{const rows=JSON.parse(result.stdout.replace(/^\uFEFF/,''));if(!Array.isArray(rows))throw Error('invalid');return rows;}
  catch{throw Object.assign(new Error('Respuesta inválida del controlador Windows'),{code:'EREQUEST'});}
 }
-export async function report(from,count,includeEarlier=false){
- const p=period(from,count,includeEarlier),parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Monterrey',year:'numeric',month:'numeric'}).formatToParts(new Date()),v=k=>Number(parts.find(x=>x.type===k).value);
+export async function report(from,count,includeEarlier=false,all=false){
+ const p=all?allPeriod():period(from,count,includeEarlier),parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Monterrey',year:'numeric',month:'numeric'}).formatToParts(new Date()),v=k=>Number(parts.find(x=>x.type===k).value);
  let rows;
  if(process.platform==='win32')rows=await windowsRows(p);
  else {const db=await pool(),r=await db.request().input('desde',sql.Int,p.fromCode).input('hasta',sql.Int,p.toCode).query(query);rows=r.recordset;}
- return {...p,includeEarlier,currentCode:monthCode(v('year'),v('month')),rows:rows.map(classifyRow)};
+ return {...p,all,includeEarlier,currentCode:monthCode(v('year'),v('month')),rows};
 }
