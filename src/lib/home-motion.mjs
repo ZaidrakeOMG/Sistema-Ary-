@@ -3,12 +3,13 @@ const TAU=Math.PI*2;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function makeParticles(width,height,mode='waves',random=Math.random){
  const n=clamp(Math.round(width*height/(mode==='particles'?6600:8200)),20,76);
- return Array.from({length:n},()=>{const angle=random()*TAU,speed=15+random()*30;return {x:random()*width,y:random()*height,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,dx:0,dy:0,r:1.2+random()*2.7,phase:random()*TAU};});
+ return Array.from({length:n},()=>{const angle=random()*TAU,speed=25+random()*32;return {x:random()*width,y:random()*height,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,dx:0,dy:0,r:2+random()*2.7,phase:random()*TAU};});
 }
-export function advanceParticles(particles,width,height,dt,pointer){
+export function advanceParticles(particles,width,height,dt,pointer,held=null){
  for(const p of particles){
+  if(p===held)continue;
   let ax=0,ay=0;
-  if(pointer){const x=p.x-pointer.x,y=p.y-pointer.y,d=Math.hypot(x,y);if(d<145){const f=(1-d/145)*320;const angle=d>0.001?Math.atan2(y,x):p.phase;ax=Math.cos(angle)*f;ay=Math.sin(angle)*f;}}
+  if(pointer){const x=p.x-pointer.x,y=p.y-pointer.y,d=Math.hypot(x,y);if(d<170){const f=(1-d/170)*850;const angle=d>0.001?Math.atan2(y,x):p.phase;ax=Math.cos(angle)*f;ay=Math.sin(angle)*f;}}
   const damp=Math.exp(-3.2*dt);p.dx=(p.dx+ax*dt)*damp;p.dy=(p.dy+ay*dt)*damp;
   p.x+=(p.vx+p.dx)*dt;p.y+=(p.vy+p.dy)*dt;
   if(p.x<0){p.x=0;p.vx=Math.abs(p.vx);p.dx=Math.abs(p.dx);}if(p.x>width){p.x=width;p.vx=-Math.abs(p.vx);p.dx=-Math.abs(p.dx);}
@@ -40,17 +41,46 @@ export function mountMotion(layer){
  const host=layer.parentElement,canvas=layer.querySelector('canvas'),ctx=canvas?.getContext('2d');
  if(!host||!ctx)return;layer.dataset.motionMounted='true';
  const mode=layer.dataset.aryMotion,media=window.matchMedia('(prefers-reduced-motion: reduce)');
- let paused=media.matches,visible=true,w=0,h=0,particles=[],pointer=null,t=0,last=0,frame=0;
+ let w=0,h=0,particles=[],pointer=null,held=null,t=0,last=null,frame=0;
+ const point=e=>{const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
+ const inside=p=>p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h;
+ const interactive=e=>e.target?.closest?.('a,button,input,select,textarea,label,[contenteditable]');
  function draw(){if(w&&h)paint(ctx,w,h,mode,t,particles,pointer);}
- function stop(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;}
- function tick(now){frame=0;if(paused||!visible||document.hidden)return;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;t+=dt;advanceParticles(particles,w,h,dt,pointer);draw();frame=requestAnimationFrame(tick);}
- function start(){if(!frame&&!paused&&visible&&!document.hidden&&w&&h){last=0;frame=requestAnimationFrame(tick);}}
- function resize(){const rect=host.getBoundingClientRect(),nw=Math.round(rect.width),nh=Math.round(rect.height);if(nw<1||nh<1){stop();return;}const ratio=Math.min(window.devicePixelRatio||1,2);if(nw===w&&nh===h&&canvas.width===Math.round(nw*ratio)&&canvas.height===Math.round(nh*ratio))return;w=nw;h=nh;canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);ctx.setTransform(ratio,0,0,ratio,0,0);particles=makeParticles(w,h,mode);pointer=null;draw();start();}
- host.addEventListener('pointermove',e=>{if(paused||e.pointerType==='touch')return;const r=host.getBoundingClientRect();pointer={x:e.clientX-r.left,y:e.clientY-r.top};},{passive:true});
- host.addEventListener('pointerleave',()=>{pointer=null;});
- media.addEventListener?.('change',e=>{paused=e.matches;if(paused){pointer=null;stop();draw();}else start();});
- document.addEventListener('visibilitychange',()=>{if(document.hidden){pointer=null;stop();}else{resize();start();}});
+ function stop(){if(frame)cancelAnimationFrame(frame);frame=0;last=null;layer.dataset.motionState='idle';}
+ function tick(now){
+  frame=0;if(document.hidden||!host.isConnected||!w||!h){stop();return;}
+  const dt=last===null?0:Math.min(.05,(now-last)/1000);last=now;
+  // Reduced-motion mode uses gentle drift; direct pointer interaction still works.
+  const speed=media.matches&&!pointer&&!held?0.22:1;
+  t+=dt*(media.matches ? .35 : 1);
+  advanceParticles(particles,w,h,dt*speed,pointer,held?.particle);
+  draw();frame=requestAnimationFrame(tick);
+ }
+ function start(){if(!frame&&!document.hidden&&host.isConnected&&w&&h){last=null;layer.dataset.motionState='running';frame=requestAnimationFrame(tick);}}
+ function resize(){
+  const rect=canvas.getBoundingClientRect(),nw=Math.round(rect.width),nh=Math.round(rect.height);
+  if(nw<1||nh<1){w=0;h=0;stop();return;}
+  const ratio=Math.min(window.devicePixelRatio||1,2);
+  if(nw===w&&nh===h&&canvas.width===Math.round(nw*ratio)&&canvas.height===Math.round(nh*ratio)){start();return;}
+  release();w=nw;h=nh;canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);ctx.setTransform(ratio,0,0,ratio,0,0);
+  particles=makeParticles(w,h,mode);pointer=null;draw();start();
+ }
+ function release(e){if(!held||e&&held.id!==e.pointerId)return;const b=held.particle;held=null;b.dx=0;b.dy=0;host.classList.remove('ary-motion-dragging');}
+ window.addEventListener('pointermove',e=>{
+  const p=point(e);pointer=inside(p)?p:null;
+  if(held&&held.id===e.pointerId){const b=held.particle;b.x=clamp(p.x+held.ox,0,w);b.y=clamp(p.y+held.oy,0,h);draw();}
+  start();
+ },{passive:true,capture:true});
+ host.addEventListener('pointerdown',e=>{
+  if(e.button!==0||held||interactive(e))return;const p=point(e);if(!inside(p))return;
+  let best=null,distance=23;for(const b of particles){const d=Math.hypot(b.x-p.x,b.y-p.y);if(d<distance){best=b;distance=d;}}
+  if(!best)return;held={particle:best,id:e.pointerId,ox:best.x-p.x,oy:best.y-p.y};host.classList.add('ary-motion-dragging');if(e.pointerType==='mouse')e.preventDefault();start();
+ });
+ window.addEventListener('pointerup',release,{passive:true,capture:true});window.addEventListener('pointercancel',release,{passive:true,capture:true});
+ window.addEventListener('blur',()=>{pointer=null;release();});
+ host.addEventListener('pointerleave',()=>{if(!held)pointer=null;});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){pointer=null;release();stop();}else{resize();start();}});
+ window.addEventListener('pageshow',()=>{resize();start();});
  if(typeof ResizeObserver==='function')new ResizeObserver(resize).observe(host);else window.addEventListener('resize',resize);
- if(typeof IntersectionObserver==='function')new IntersectionObserver(entries=>{visible=entries[0]?.isIntersecting??true;if(visible){resize();start();}else{pointer=null;stop();}}).observe(host);
  resize();start();
 }

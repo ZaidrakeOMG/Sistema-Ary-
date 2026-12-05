@@ -7,3 +7,5 @@ test('las ondas cambian con tiempo y cursor',()=>{const y=waveY(300,800,260,5,0,
 test('partículas se desplazan y se alejan del cursor',()=>{const a={x:200,y:100,vx:20,vy:0,dx:0,dy:0,phase:0,r:2},b={...a};for(let i=0;i<30;i++){advanceParticles([a],800,300,1/60,null);advanceParticles([b],800,300,1/60,{x:160,y:100});}assert.ok(a.x>200);assert.ok(b.x>a.x);assert.ok(makeParticles(800,300).length>=20);});
 
 test('animación automática sin control de pausa visible',()=>{assert.doesNotMatch(component,/<button|ary-motion-toggle/);const lib=readFileSync(new URL('../src/lib/home-motion.mjs',import.meta.url),'utf8');assert.ok(lib.includes('resize();start();'));assert.ok(lib.includes('requestAnimationFrame(tick)'));assert.ok(lib.includes('prefers-reduced-motion'));});
+
+test('una partícula seleccionada se mantiene fija mientras se arrastra',()=>{const b={x:120,y:100,vx:20,vy:0,dx:0,dy:0,phase:0,r:3};advanceParticles([b],800,300,.05,{x:100,y:100},b);assert.equal(b.x,120);advanceParticles([b],800,300,.05,{x:100,y:100});assert.ok(b.x>120);});
