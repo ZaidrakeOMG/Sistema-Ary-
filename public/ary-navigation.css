@@ -12,11 +12,30 @@
 .ary-preview-title{display:block;font-size:17px;line-height:1.3;letter-spacing:-.025em}.ary-preview-description{margin:7px 0 12px!important;font:13px/1.5 system-ui,sans-serif;color:var(--ary-muted,#766775)}
 .ary-preview-chips{display:flex;flex-wrap:wrap;gap:6px}.ary-preview-chips span{font-size:11px;background:var(--ary-soft,#f9e7f2);color:var(--ary-accent,#932058);padding:5px 8px;border-radius:7px}.ary-preview-note{display:block;color:var(--ary-muted,#766775);font:10px/1.4 system-ui,sans-serif;margin-top:12px}
 .ary-preview-actions{display:flex;gap:10px;margin-top:18px;justify-content:flex-end}.ary-preview-actions button{font:650 13px/1.3 system-ui,sans-serif;padding:12px 15px;border-radius:10px;cursor:pointer;min-height:44px}.ary-preview-cancel{border:1px solid var(--ary-line,#e9dfe7);background:var(--ary-surface,#fff);color:var(--ary-ink,#271b26)}.ary-preview-open{background:#a91876;border:1px solid #a91876;color:white}
-/* The same document-root overlay is painted before and after navigation. */
+/* Corporate splash: prepaint cover, then animated scene. */
 html.ary-route-loading{overflow:hidden!important;cursor:progress}
-html.ary-route-loading::before{content:'';position:fixed;inset:0;z-index:2147483646;background:#a10579 url('/ary-splash.webp') center calc(50% - 20px)/min(360px,76vw,60vh) auto no-repeat;pointer-events:auto}
-html.ary-route-loading::after{content:attr(data-ary-route-title);position:fixed;z-index:2147483647;top:calc(50% + min(170px,36vw,28vh));left:12px;right:12px;text-align:center;color:white!important;font:600 14px/1.5 system-ui,sans-serif;pointer-events:none;padding-bottom:22px;background:linear-gradient(90deg,#ffffff30,#ffffff30) center bottom/128px 3px no-repeat,linear-gradient(90deg,#ffffff,#ffffff) 50% 100%/40px 3px no-repeat;animation:ary-progress-shimmer 1s ease-in-out infinite alternate}
-@keyframes ary-progress-shimmer{from{background-position:center bottom,calc(50% - 44px) bottom}to{background-position:center bottom,calc(50% + 44px) bottom}}
+html.ary-route-loading::before{content:'';position:fixed;inset:0;z-index:2147483646;background:#a71979;pointer-events:auto}
+html.ary-route-loading.ary-splash-mounted::before{display:none}
+.ary-splash-scene{position:fixed;inset:0;z-index:2147483646;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:25px;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 44%,#ae217e 0%,#991267 43%,#550a3e 100%);color:white;font:500 14px/1.5 system-ui,sans-serif;pointer-events:auto}
+.ary-splash-scene::before,.ary-splash-scene::after{content:'';position:absolute;z-index:-1;width:78vmax;height:78vmax;border:1px solid #ffd0eb23;border-radius:42%;box-shadow:0 0 0 48px #ffffff07,0 0 0 100px #ffffff04;animation:ary-splash-orbit 9s linear infinite}
+.ary-splash-scene::after{width:55vmax;height:55vmax;border-radius:45%;animation-direction:reverse;animation-duration:12s}
+.ary-splash-art{position:relative;width:min(330px,76vw,43vh);aspect-ratio:1.25;display:grid;place-items:center;animation:ary-splash-brand-in .75s cubic-bezier(.16,1,.3,1) both}
+.ary-splash-halo{position:absolute;inset:-12%;border-radius:50%;background:radial-gradient(ellipse,#ffabd73d,transparent 66%);animation:ary-splash-breathe 2s ease-in-out infinite alternate}
+.ary-splash-mark{position:relative;width:100%;height:100%;background:url('/ary-splash.webp') center bottom/100% auto no-repeat;mask-image:radial-gradient(ellipse at 50% 57%,#000 49%,#000 65%,transparent 83%);filter:drop-shadow(0 8px 24px #550a3e35)}
+.ary-splash-copy{display:grid;justify-items:center;gap:11px;text-align:center;padding:0 20px;animation:ary-splash-copy-in .6s .2s cubic-bezier(.16,1,.3,1) both}
+.ary-splash-kicker{font:650 10px/1.4 system-ui,sans-serif!important;letter-spacing:.21em;color:#ffd6ed!important}
+.ary-splash-title{font:550 14px/1.5 system-ui,sans-serif;color:#fff}
+.ary-splash-track{height:3px;width:144px;overflow:hidden;border-radius:99px;background:#ffffff28;margin-top:7px}
+.ary-splash-track span{display:block;height:100%;width:38%;border-radius:99px;background:linear-gradient(90deg,transparent,#fff,#ffcae8);animation:ary-splash-progress 1.15s cubic-bezier(.4,0,.2,1) infinite}
+.ary-splash-exit{animation:ary-splash-out .36s cubic-bezier(.4,0,.2,1) both}
+@keyframes ary-splash-brand-in{from{opacity:0;transform:translateY(13px) scale(.9)}to{opacity:1;transform:none}}
+@keyframes ary-splash-copy-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+@keyframes ary-splash-orbit{to{transform:rotate(360deg)}}
+@keyframes ary-splash-breathe{to{transform:scale(1.14);opacity:.65}}
+@keyframes ary-splash-progress{from{transform:translateX(-110%)}to{transform:translateX(370%)}}
+@keyframes ary-splash-out{to{opacity:0;transform:scale(1.025)}}
+@media(prefers-reduced-motion:reduce){.ary-splash-scene,.ary-splash-scene *, .ary-splash-scene::before,.ary-splash-scene::after{animation:none!important}}
+@media print{.ary-splash-scene{display:none!important}}
 @keyframes ary-preview-enter{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
 @media(max-width:760px){.ary-shell-layout .top .ary-home-shortcut{padding:8px;min-width:40px;min-height:40px}.ary-shell-layout .top .ary-home-shortcut span{display:none}.ary-shell-layout .top{gap:5px}.ary-preview-popover{display:none}}
 @media(prefers-reduced-motion:reduce){html.ary-route-loading::after,.ary-preview-popover,.ary-preview-dialog{animation:none!important}.ary-home-shortcut,.navlink[data-ary-preview]{transition:none!important}}
