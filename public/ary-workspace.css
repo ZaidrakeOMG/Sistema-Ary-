@@ -85,3 +85,56 @@
 #ary-module-bar .ary-account-menu>summary .avatar{background:#ffffff24;color:white}
 #ary-module-bar .ary-account-menu>summary>.ary-ui-icon{color:var(--ary-brand-muted)}
 #ary-module-bar :is(.ary-module-menu,.ary-account-menu) a:focus-visible{outline-color:var(--ary-accent)}
+
+/* Two explicit themes. Keep report printing and legacy business content isolated. */
+@media screen{
+:root{--ary-bg:#f8f3f6;--ary-surface:#fff;--ary-ink:#261b24;--ary-muted:#62525f;--ary-line:#e0cfd9;--ary-accent:#941052;--ary-soft:#f8e5ef;--ary-hover:#f5e8ef;--ary-active:#f2dce8;--ary-primary:#a81767;--ary-brand-side:#8b1057;--ary-brand-muted:#fff0f7}
+:root[data-ary-theme=dark]{--ary-bg:#141416;--ary-surface:#202024;--ary-ink:#f4f4f5;--ary-muted:#c0c0c8;--ary-line:#404047;--ary-accent:#ff9bce;--ary-soft:#3a2532;--ary-hover:#2d2d33;--ary-active:#3a2532;--ary-primary:#a81767;--ary-brand-side:#19191c;--ary-brand-muted:#d8d8de;--ary-brand-active:#3a2532}
+.ary-native .theme-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ary-native .theme-option{background:var(--ary-surface);color:var(--ary-ink);border-color:var(--ary-line)}
+.ary-native .theme-option[aria-pressed=true]{border:2px solid var(--ary-accent)}
+.ary-native .theme-preview.magenta{background:#f8e5ef;border-color:#d2a4bf}
+.ary-native .theme-preview.magenta i:first-child{background:#8b1057}
+.ary-native .theme-preview.dark{background:#141416;border-color:#404047}
+.ary-native .theme-preview.dark i{background:#303036}.ary-native .theme-preview.dark i:first-child{background:#19191c;border:1px solid #c32b76}
+.ary-native .side .navlink .ary-ui-icon{color:var(--ary-brand-muted)}
+.ary-native .side .navlink.active .ary-ui-icon,.ary-native .side .navlink:hover .ary-ui-icon{color:#fff}
+html[data-ary-theme=dark] .ary-shell-layout .side .navlink.active::before{background:#ff9bce}
+html[data-ary-theme=dark] .ary-shell-layout .side .navlink.active{color:#fff}
+.ary-native .top,.ary-native .top .ary-section-title b,.ary-native .login-panel,.ary-native .ary-account-panel,.ary-native .ary-search-results{color:var(--ary-ink);background:var(--ary-surface)}
+.ary-native .top .ary-section-title small,.ary-native .ary-account-name small,.ary-native .ary-search-results small{color:var(--ary-muted)}
+.ary-native .top :is(.ary-menu-toggle,.ary-home-shortcut,.ary-top-action){color:var(--ary-ink)!important}
+.ary-native .ary-home-hero,.ary-native .login-art{color:#fff}
+.ary-native .ary-home-hero :is(h1,p,.eyebrow),.ary-native .login-art :is(h1,p,.eyebrow,small,.brand){color:#fff}
+html[data-ary-theme=dark] .ary-native .ary-home-hero a.primary:first-of-type,.ary-native .ary-home-hero a.primary:first-of-type{background:#ffffff0d;color:#fff;border-color:#ffffff88}
+html[data-ary-theme=dark] .ary-native .ary-home-hero a.primary:last-of-type,.ary-native .ary-home-hero a.primary:last-of-type{background:#fff;color:#651044;border-color:#fff}
+.ary-native :is(.profile-cover,.ar-meet-cover,.meeting-hero,.exam-cover,.exam-result-hero,.ary-tools .hero) :is(h1,h2,h3,strong){color:var(--ary-ink)}
+html[data-ary-theme=dark] .ary-native :is(.exam-cover,.exam-result-hero) .exam-kicker{color:var(--ary-muted)}
+.ary-native .ary-tools .hero .primary,html[data-ary-theme=dark] .ary-native .ary-tools .hero .primary{background:var(--ary-primary);color:#fff}
+.ary-native .ary-app-row .ary-app-copy strong{color:var(--ary-ink)}
+.ary-native .ary-app-row .ary-app-copy>span{color:var(--ary-muted)}
+.ary-native :is(.flotillas,.bm-card,.ar-audit) th{background:var(--ary-bg);color:var(--ary-ink)}
+.ary-native :is(.flotillas,.bm-card,.ar-audit) td{color:var(--ary-ink);border-color:var(--ary-line)}
+.ary-native :is(.flotillas,.bm-card,.ar-audit) td[colspan]{color:var(--ary-muted)}
+.ary-native :is(.primary,.ary-preview-open,.ac-primary){background:var(--ary-primary);color:white}
+.ary-native :is(.outline,.exam-secondary,.ac-soft){background:var(--ary-surface);color:var(--ary-ink);border-color:var(--ary-line)}
+.ary-native .ary-notify-badge,#ary-module-bar .ary-notify-badge,.ary-native .ary-meeting-today,#ary-module-bar .ary-meeting-today{background:#941052;color:#fff}
+.ary-native .ac-line.mine .ac-bubble,.ary-native .ac-line.mine .ac-bubble a,.ary-native .ac-line.mine .ac-file-card small{color:#fff}
+html[data-ary-theme=dark] .ary-native :is(.ac-file-card,.ac-file-symbol){background:var(--ary-soft);color:var(--ary-accent)}
+html[data-ary-theme=dark] .ary-native .ac-line.mine :is(.ac-file-card,.ac-file-symbol){background:#ffffff20;color:#fff}
+html[data-ary-theme=dark] .ary-native .ar-state.active{color:#92e7b9}
+html[data-ary-theme=dark] .ary-native .ar-setting.danger button{color:#ffa8b8}
+html[data-ary-theme=dark] .ary-native .bm{--bm-green:#92e7b9;--bm-amber:#ffd58d;--bm-red:#ffa8b8;--bm-blue:#b9c7ff}
+html[data-ary-theme=dark] .ary-native .login-panel .error,html[data-ary-theme=dark] .ary-native #ary-login-status[data-state=error]{background:#352029;color:#ffc3d8}
+html[data-ary-theme=dark] .ary-native #ary-login-status[data-state=pending]{background:#3a2532;color:#ffd4ea}
+html[data-ary-theme=dark] .ary-native #ary-login-status[data-state=success]{background:#17382b;color:#a7efc6}
+#ary-module-bar .ary-module-menu>div,#ary-module-bar .ary-account-panel{background:var(--ary-surface);color:var(--ary-ink);border-color:var(--ary-line)}
+#ary-module-bar .ary-module-menu a,#ary-module-bar .ary-account-panel :is(a,button,b){color:var(--ary-ink)}
+#ary-module-bar .ary-module-menu a:hover,#ary-module-bar .ary-account-panel :is(a,button):hover{color:var(--ary-ink);background:var(--ary-hover)}
+#ary-module-bar .ary-module-menu a[aria-current=page]{background:var(--ary-active);color:var(--ary-ink)}
+#ary-module-bar .ary-legacy-group,#ary-module-bar .ary-account-name small{color:var(--ary-muted)}
+.ary-preview-popover,.ary-preview-dialog{background:var(--ary-surface);color:var(--ary-ink);border-color:var(--ary-line)}
+.ary-preview-dialog .ary-preview-open{background:var(--ary-primary);color:#fff}
+.ary-preview-dialog .ary-preview-cancel{background:var(--ary-surface);color:var(--ary-ink)}
+}
+@media screen and (max-width:550px){.ary-native .theme-options{grid-template-columns:1fr}}
