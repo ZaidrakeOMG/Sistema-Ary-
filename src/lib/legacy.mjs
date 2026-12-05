@@ -32,7 +32,7 @@ export function renderLegacy(html,m,user){
  const resize='<script>(()=>{const bar=document.getElementById("ary-module-bar");if(!bar)return;const sync=()=>document.documentElement.style.setProperty("--ary-bar-height",bar.offsetHeight+"px");sync();if(window.ResizeObserver)new ResizeObserver(sync).observe(bar);window.addEventListener("resize",sync);})();</script>';
  let result=rewriteSource(html,m.id);
  result=result.replace(/<head(?:\s[^>]*)?>/i,tag=>tag+'<base href="'+base+'">');
- result=result.replace(/<\/head>/i,'<link rel="stylesheet" href="/ary-shell.css"><link rel="preload" as="image" href="/ary-splash.webp"><link rel="stylesheet" href="/ary-navigation.css?v=0.2.42"><script src="/ary-navigation.js?v=0.2.40"></script><link rel="stylesheet" href="/ary-theme.css?v=0.2.20"><link rel="stylesheet" href="/ary-meetings.css"><script src="/ary-theme.js?v=0.2.27"></script><script src="/ary-meetings.js" defer></script></head>');
+ result=result.replace(/<\/head>/i,'<link rel="stylesheet" href="/ary-shell.css"><link rel="preload" as="image" href="/ary-splash.webp"><link rel="stylesheet" href="/ary-navigation.css?v=0.2.42"><script src="/ary-navigation.js?v=0.2.43"></script><link rel="stylesheet" href="/ary-theme.css?v=0.2.20"><link rel="stylesheet" href="/ary-meetings.css"><script src="/ary-theme.js?v=0.2.27"></script><script src="/ary-meetings.js" defer></script></head>');
  result=result.replace(/<body(?:\s[^>]*)?>/i,tag=>tag.replace(/>$/,' data-ary-module="'+escapeHtml(m.id)+'">')+bar+resize+(wrapped?'<div id="ary-legacy-content">':''));
  if(wrapped)result=result.replace(/<\/body>/i,'</div></body>');
  if(user)result=result.replace(/<\/body>/i,'<script src="/ary-chat-notify.js" defer></script></body>');
