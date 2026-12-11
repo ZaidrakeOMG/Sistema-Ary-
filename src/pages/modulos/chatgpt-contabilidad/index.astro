@@ -1,63 +1,34 @@
 ---
 import Shell from '../../../layouts/Shell.astro';
 import Icon from '../../../components/Icon.astro';
-import {gptReady,modelName} from '../../../lib/ary-gpt.mjs';
-const ready=gptReady();
 ---
 <Shell title="ChatGPT Contabilidad">
- <section class="content ag" data-ready={ready?'yes':'no'}>
-  <header class="ag-header"><div class="ag-brand"><span class="ag-logo"><Icon name="chat"/></span><div><h1>ARY GPT</h1><small>Asistente de inteligencia artificial · OpenAI</small></div></div><div class="ag-actions"><button type="button" class="outline" id="ag-new" disabled>+ Nuevo chat</button><a class="ag-external" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" title="Sitio oficial externo">ChatGPT oficial <Icon name="arrow"/></a></div></header>
-  {!ready&&<div class="ag-setup" role="status"><strong>Configuración pendiente</strong><p>El administrador debe configurar la clave API de OpenAI en el servidor. No necesitas instalar programas ni iniciar sesión adicional.</p></div>}
-  <div id="ag-scroll" class="ag-scroll"><div id="ag-welcome" class="ag-welcome"><span class="ag-logo large"><Icon name="chat"/></span><h2>¿En qué puedo ayudarte?</h2><p>Tu asistente para trabajar dentro de Sistema ARY.</p><div class="ag-suggestions">{[['Excel','Ayúdame a crear una fórmula de Excel para conciliar dos listas.'],['Reportes','Dame una estructura para un reporte mensual de gastos.'],['Redacción','Ayúdame a redactar un correo de seguimiento profesional.'],['Contabilidad','Explícame cómo organizar una conciliación bancaria.']].map(([label,prompt])=><button type="button" class="outline" data-prompt={prompt} disabled><strong>{label}</strong><span>{prompt}</span></button>)}</div></div><div id="ag-messages" class="ag-messages" role="log" aria-live="polite" aria-label="Conversación"></div></div>
-  <footer class="ag-footer"><p id="ag-status" role="status"></p><form id="ag-form"><label class="ag-sr" for="ag-input">Escribe tu mensaje</label><textarea id="ag-input" rows="2" maxlength="16000" placeholder="Escribe tu pregunta..." disabled></textarea><button class="primary ag-send" id="ag-send" type="submit" aria-label="Enviar mensaje" disabled>↑</button></form><small>Los mensajes se envían a OpenAI para responder. No incluyas información fiscal confidencial sin autorización. ARY GPT puede equivocarse. El historial de esta versión se conserva solo mientras permanezcas en esta página.</small>{ready&&<small>Modelo: {modelName()}</small>}</footer>
+ <section class="content cg" id="cg-area">
+  <header class="cg-head"><div><span class="eyebrow">Colaboración / Contabilidad</span><h1>ChatGPT</h1><p>Utiliza tu cuenta y tu suscripción de ChatGPT directamente en el sitio oficial.</p></div><a class="outline" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Abrir en pestaña <Icon name="arrow"/></a></header>
+  <article class="cg-panel" id="cg-placement">
+   <span class="cg-logo"><Icon name="chat"/></span>
+   <h2>Tu espacio de ChatGPT</h2>
+   <p>Abre la ventana oficial sobre esta área, dejando libre el menú de ARY en la medida que tu navegador lo permita.</p>
+   <button class="primary" id="cg-open" type="button" hidden>Abrir ChatGPT sobre ARY <Icon name="arrow"/></button>
+   <p class="cg-help">La ventana es independiente, no un chat incrustado. El navegador puede cambiar su tamaño, posición o abrir una pestaña. No se sincroniza al mover o minimizar ARY.</p>
+   <p class="cg-help">Inicia sesión en tu propia cuenta de ChatGPT. ARY no lee conversaciones ni contraseñas, no usa una API y no comparte sesiones. Verifica la dirección chatgpt.com antes de iniciar sesión.</p>
+  </article>
  </section>
 </Shell>
 <script>
- const root=document.querySelector<HTMLElement>('.ag');
- const form=document.querySelector<HTMLFormElement>('#ag-form');
- const input=document.querySelector<HTMLTextAreaElement>('#ag-input');
- const send=document.querySelector<HTMLButtonElement>('#ag-send');
- const fresh=document.querySelector<HTMLButtonElement>('#ag-new');
- const status=document.querySelector<HTMLElement>('#ag-status');
- const messages=document.querySelector<HTMLElement>('#ag-messages');
- const welcome=document.querySelector<HTMLElement>('#ag-welcome');
- const scroll=document.querySelector<HTMLElement>('#ag-scroll');
- const prompts=[...document.querySelectorAll<HTMLButtonElement>('[data-prompt]')];
- type Message={role:'user'|'assistant',content:string};
- let history:Message[]=[];let busy=false;
- if(root&&form&&input&&send&&fresh&&status&&messages&&welcome&&scroll&&root.dataset.ready==='yes'){
-  const sync=()=>{input.disabled=busy;send.disabled=busy||!input.value.trim();fresh.disabled=busy;prompts.forEach(b=>b.disabled=busy);};
-  const render=(items:Message[])=>{
-   messages.replaceChildren();welcome.hidden=items.length>0;
-   for(const item of items){
-    const article=document.createElement('article');article.className='ag-message '+item.role;
-    const author=document.createElement('strong');author.textContent=item.role==='user'?'Tú':'ARY GPT';
-    const body=document.createElement('div');body.textContent=item.content;
-    article.append(author,body);messages.append(article);
-   }
-   scroll.scrollTop=scroll.scrollHeight;
-  };
-  sync();
-  input.addEventListener('input',sync);
-  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!send.disabled)form.requestSubmit();}});
-  prompts.forEach(b=>b.addEventListener('click',()=>{input.value=b.dataset.prompt||'';sync();input.focus();}));
-  fresh.addEventListener('click',()=>{if(busy)return;history=[];input.value='';status.textContent='';render(history);sync();input.focus();});
-  form.addEventListener('submit',async e=>{
-   e.preventDefault();const value=input.value.trim();if(busy||!value)return;
-   const draft:Message[]=[...history,{role:'user',content:value}];
-   if(draft.length>19||draft.reduce((n,m)=>n+m.content.length,0)>48000){status.textContent='Conversación demasiado larga. Inicia un chat nuevo.';return;}
-   busy=true;sync();render(draft);status.textContent='ARY GPT está preparando una respuesta…';
-   try{
-    const r=await fetch('/modulos/chatgpt-contabilidad/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:draft}),credentials:'same-origin'});
-    const data=await r.json();
-    if(!r.ok||typeof data.text!=='string')throw Error(data.error||'No se pudo obtener una respuesta.');
-    history=[...draft,{role:'assistant',content:data.text}];input.value='';render(history);
-    status.textContent=data.incomplete?'La respuesta alcanzó el límite de longitud.':'';
-   }catch(err){render(history);status.textContent=err instanceof Error?err.message:'Error de conexión.';}
-   finally{busy=false;sync();input.focus();}
+ import {popupGeometry} from '../../../lib/chatgpt-popup.mjs';
+ const button=document.getElementById('cg-open');
+ const area=document.getElementById('cg-placement');
+ if(button&&area&&window.matchMedia('(pointer: fine)').matches){
+  button.hidden=false;
+  button.addEventListener('click',()=>{
+   const r=area.getBoundingClientRect();
+   const g=popupGeometry({x:window.screenX,y:window.screenY,outerWidth:window.outerWidth,outerHeight:window.outerHeight,innerWidth:window.innerWidth,innerHeight:window.innerHeight,rect:{left:r.left,top:r.top,right:r.right,bottom:r.bottom}});
+   const features=['popup=yes','noopener','noreferrer','left='+g.left,'top='+g.top,'width='+g.width,'height='+g.height].join(',');
+   window.open('https://chatgpt.com/','_blank',features);
   });
  }
 </script>
 <style>
-.ag{display:flex;flex-direction:column;min-height:calc(100dvh - 110px);max-width:1400px;margin-inline:auto;gap:16px}.ag-header,.ag-brand,.ag-actions{display:flex;align-items:center;gap:12px}.ag-header{justify-content:space-between;border-bottom:1px solid var(--ary-line);padding-bottom:14px}.ag-brand h1{font-size:23px;margin:0}.ag small,.ag-welcome p,.ag-suggestions span{color:var(--ary-muted);font-size:12px}.ag-logo{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--ary-soft);color:var(--ary-accent);flex:none}.ag-logo.large{width:68px;height:68px;margin:auto}.ag-external{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--ary-muted)}.ag-setup{padding:14px;border:1px solid var(--ary-line);border-radius:12px;background:var(--ary-surface)}.ag-setup p{margin:6px 0 0}.ag-scroll{flex:1;min-height:240px;max-height:calc(100dvh - 280px);overflow:auto;padding:20px 4px}.ag-welcome{text-align:center;max-width:620px;margin:clamp(16px,5vh,64px) auto}.ag-welcome[hidden]{display:none}.ag-welcome h2{font-size:clamp(24px,4vw,34px);margin:20px 0 8px}.ag-suggestions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:28px}.ag-suggestions button{text-align:left;padding:14px;display:flex;flex-direction:column;gap:5px;white-space:normal}.ag-messages{max-width:880px;margin:auto;display:flex;flex-direction:column;gap:20px}.ag-message{padding:16px;max-width:90%;overflow-wrap:anywhere;line-height:1.6}.ag-message.user{align-self:flex-end;background:var(--ary-soft);border-radius:18px}.ag-message.assistant{align-self:flex-start;max-width:100%}.ag-message strong{display:block;font-size:12px;color:var(--ary-accent);margin-bottom:6px}.ag-message div{white-space:pre-wrap}.ag-footer{max-width:880px;width:100%;margin:0 auto}.ag-footer form{display:flex;align-items:flex-end;gap:10px;border:1px solid var(--ary-line);border-radius:20px;background:var(--ary-surface);padding:12px}.ag-footer textarea{flex:1;min-width:0;resize:vertical;border:0;background:transparent;color:inherit;padding:8px;font:inherit;max-height:160px;outline-offset:3px}.ag-send{border-radius:50%;width:40px;height:40px;font-size:22px;flex:none}.ag-footer small{display:block;text-align:center;margin:8px 0}.ag-footer #ag-status{min-height:18px;font-size:13px;color:var(--ary-muted);margin:0 0 6px}.ag button:disabled{opacity:.5;cursor:not-allowed}.ag-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(max-width:650px){.ag-header{align-items:flex-start;flex-wrap:wrap}.ag-suggestions{grid-template-columns:1fr}.ag-scroll{max-height:65dvh}.ag-actions{flex-wrap:wrap}}
+.cg{min-height:calc(100dvh - 100px);display:flex;flex-direction:column;gap:14px}.cg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.cg-head h1{margin:5px 0}.cg-head p,.cg-panel p{color:var(--ary-muted)}.cg-panel{flex:1;min-height:320px;border:1px solid var(--ary-line);background:var(--ary-surface);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;padding:24px}.cg-logo{display:grid;place-items:center;background:var(--ary-soft);color:var(--ary-accent);width:64px;height:64px;border-radius:16px}.cg-panel p{max-width:560px;margin:0}.cg-panel button{display:inline-flex;align-items:center;gap:8px}.cg-panel button[hidden]{display:none!important}.cg-panel .cg-help{font-size:12px;line-height:1.5}@media(max-width:650px){.cg-head{flex-wrap:wrap}}
 </style>
