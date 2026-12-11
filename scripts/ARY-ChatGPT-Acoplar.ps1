@@ -11,6 +11,7 @@ Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @'
 using System;
 using System.Text;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 public static class AryDock {
  [StructLayout(LayoutKind.Sequential)] public struct RECT {public int Left,Top,Right,Bottom;}
@@ -28,6 +29,13 @@ public static class AryDock {
  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h,int cmd);
  [DllImport("user32.dll",SetLastError=true)] public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int cx,int cy,uint flags);
  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+ public delegate bool EnumProc(IntPtr h,IntPtr data);
+ [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc callback,IntPtr data);
+ public static IntPtr[] Windows(){
+  var list=new List<IntPtr>();
+  EnumWindows(delegate(IntPtr h,IntPtr data){if(IsWindowVisible(h)&&Title(h).Length>0)list.Add(h);return true;},IntPtr.Zero);
+  return list.ToArray();
+ }
  public static string Title(IntPtr h){var s=new StringBuilder(2048);GetWindowText(h,s,s.Capacity);return s.ToString();}
  public static uint Pid(IntPtr h){uint p;GetWindowThreadProcessId(h,out p);return p;}
  public static int[] Area(IntPtr h,int sidebar,int header) {
@@ -52,21 +60,33 @@ public static class AryDock {
 '@
 try { [void][AryDock]::SetThreadDpiAwarenessContext([IntPtr](-4)) } catch {}
 function Select-Window([string]$label,[string]$pattern,[IntPtr]$exclude=[IntPtr]::Zero) {
-  $items=@(Get-Process -Name chrome,msedge,firefox,brave,opera -ErrorAction SilentlyContinue |
-    Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowHandle -ne $exclude -and [AryDock]::IsWindowVisible($_.MainWindowHandle) -and $_.MainWindowTitle -match $pattern })
-  # MainWindowHandle may expose only one browser window per process; allow
-  # foreground selection instead of guessing which browser tab is intended.
-  if ($items.Count -gt 0) {
-    Write-Host "Ventanas detectadas (solo orientativo):"
-    $items | ForEach-Object { Write-Host ("  "+$_.MainWindowTitle) }
+ while ($true) {
+  $items=@(foreach($h in [AryDock]::Windows()){
+   if($h -eq $exclude){continue}
+   try{
+    $proc=Get-Process -Id ([AryDock]::Pid($h)) -ErrorAction Stop
+    if($proc.ProcessName -notmatch '^(chrome|msedge|firefox|brave|opera|vivaldi|arc)$'){continue}
+    $title=[AryDock]::Title($h)
+    if($title -notmatch $pattern){continue}
+    if($exclude -ne [IntPtr]::Zero -and $title -match 'Sistema\s*ARY'){continue}
+    [pscustomobject]@{Handle=$h;Title=$title;Browser=$proc.ProcessName}
+   }catch{}
+  })
+  Write-Host ""
+  Write-Host $label
+  if($items.Count -eq 0){Write-Host 'No se encontraron ventanas que coincidan. Abre el modulo o ChatGPT y vuelve a buscar.'}
+  for($i=0;$i -lt $items.Count;$i++){Write-Host ("  [{0}] {1} ({2})" -f ($i+1),$items[$i].Title,$items[$i].Browser)}
+  Write-Host '  [R] Actualizar lista | [0] Salir'
+  $answer=Read-Host 'Escribe el numero'
+  if($answer -eq '0'){throw 'Seleccion cancelada.'}
+  if($answer -eq 'R'){continue}
+  $n=0
+  if([int]::TryParse($answer,[ref]$n) -and $n -ge 1 -and $n -le $items.Count){
+   $chosen=$items[$n-1].Handle
+   if([AryDock]::IsWindow($chosen) -and [AryDock]::Title($chosen) -match $pattern){return $chosen}
   }
-  [void](Read-Host "$label. Pulsa Enter y luego haz clic en la ventana indicada durante los siguientes 6 segundos")
-  Start-Sleep -Seconds 6
-  $h=[AryDock]::GetForegroundWindow()
-  if ($h -eq [IntPtr]::Zero -or $h -eq $exclude -or -not [AryDock]::IsWindow($h) -or -not [AryDock]::IsWindowVisible($h)) { throw 'Ventana no válida o repetida.' }
-  $name=(Get-Process -Id ([AryDock]::Pid($h))).ProcessName
-  if ($name -notmatch '^(chrome|msedge|firefox|brave|opera)$' -or [AryDock]::Title($h) -notmatch $pattern) { throw 'La ventana seleccionada no coincide. Vuelve a ejecutar el piloto.' }
-  return $h
+  Write-Host 'Seleccion no valida. Se actualizara la lista.'
+ }
 }
 function Test-SameWindow([IntPtr]$handle,[uint32]$pidExpected,[long]$started) {
  try {
@@ -74,13 +94,13 @@ function Test-SameWindow([IntPtr]$handle,[uint32]$pidExpected,[long]$started) {
   return (Get-Process -Id $pidExpected).StartTime.Ticks -eq $started
  } catch {return $false}
 }
-$modulePattern='ChatGPT Contabilidad\s*[^A-Za-z0-9]{1,5}\s*Sistema ARY'
-Write-Host 'ARY | Piloto de ventanas acopladas'
+$modulePattern='(?i)(?=.*ChatGPT\s*Contabilidad)(?=.*Sistema\s*ARY)'
+Write-Host 'ARY | Piloto de ventanas acopladas v2 - seleccion por numero'
 Write-Host 'Abre el módulo ChatGPT Contabilidad y el popup oficial; inicia sesión individualmente si hace falta.'
 $parent=Select-Window 'Selecciona la ventana principal Sistema ARY' $modulePattern
 $parentPid=[AryDock]::Pid($parent)
 $parentStarted=(Get-Process -Id $parentPid).StartTime.Ticks
-$child=Select-Window 'Selecciona la ventana emergente de ChatGPT (no otra pestaña de ARY)' 'ChatGPT' $parent
+$child=Select-Window 'Selecciona la ventana independiente de ChatGPT' 'ChatGPT|OpenAI' $parent
 $childPid=[AryDock]::Pid($child)
 $childStarted=(Get-Process -Id $childPid).StartTime.Ticks
 if ([AryDock]::Title($child) -match 'Sistema ARY') { throw 'Seleccionaste otra ventana de ARY; se cancela.' }
