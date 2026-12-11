@@ -8,12 +8,25 @@ import Icon from '../../../components/Icon.astro';
   <article class="cg-card">
    <span class="cg-icon"><Icon name="chat"/></span>
    <div><h2>Asistente de inteligencia artificial</h2><p>Apoyo para fórmulas de Excel, reportes, redacción y consultas contables.</p>
-   <a class="primary cg-open" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Abrir ChatGPT <Icon name="arrow"/></a>
-   <small>Se abre en una nueva pestaña. Sistema ARY permanece abierto.</small></div>
+   <button class="primary cg-open" type="button" id="cg-popup" hidden>Abrir ChatGPT en ventana <Icon name="arrow"/></button>
+   <a class="outline cg-open" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Abrir en pestaña</a>
+   <small>En computadoras, ARY solicita una ventana emergente del navegador. Si se bloquea, usa Abrir en pestaña. No necesitas instalar programas. La ventana es independiente y no se minimiza junto con ARY.</small></div>
   </article>
   <aside class="cg-note"><h3>Acceso a tu cuenta</h3><p>Inicia sesión en ChatGPT con tu cuenta individual autorizada. Si el navegador ya tiene una sesión abierta, verifica que sea la tuya antes de comenzar.</p><p>ARY no inicia sesión por ti, no guarda contraseñas y no envía información de los sistemas contables a ChatGPT. No compartas credenciales ni datos fiscales confidenciales sin autorización.</p></aside>
  </section>
 </Shell>
+<script>
+ const button=document.getElementById('cg-popup');
+ if(button && window.matchMedia('(pointer: fine)').matches){
+  button.hidden=false;
+  button.addEventListener('click',()=>{
+   const width=Math.min(1100,screen.availWidth),height=Math.min(780,screen.availHeight);
+   const left=Math.round(window.screenX+(window.outerWidth-width)/2);
+   const top=Math.round(window.screenY+(window.outerHeight-height)/2);
+   window.open('https://chatgpt.com/','_blank',`popup=yes,noopener,noreferrer,width=${width},height=${height},left=${left},top=${top}`);
+  });
+ }
+</script>
 <style>
-.cg{max-width:1040px}.cg header{margin-bottom:24px}.cg header p,.cg-card p,.cg-note p{color:var(--ary-muted);line-height:1.6}.cg-card,.cg-note{border:1px solid var(--ary-line);border-radius:12px;background:var(--ary-surface);padding:clamp(20px,4vw,32px)}.cg-card{display:flex;align-items:flex-start;gap:20px}.cg-icon{display:grid;place-items:center;flex:none;width:60px;height:60px;border-radius:14px;background:var(--ary-soft);color:var(--ary-accent)}.cg-card h2{margin:0 0 8px}.cg-open{display:inline-flex;align-items:center;gap:10px;margin:20px 0 12px}.cg-card small{display:block;color:var(--ary-muted)}.cg-note{margin-top:18px}.cg-note h3{margin:0 0 12px}.cg-note p{margin:8px 0}@media(max-width:600px){.cg-card{flex-direction:column}}
+.cg{max-width:1040px}.cg header{margin-bottom:24px}.cg header p,.cg-card p,.cg-note p{color:var(--ary-muted);line-height:1.6}.cg-card,.cg-note{border:1px solid var(--ary-line);border-radius:12px;background:var(--ary-surface);padding:clamp(20px,4vw,32px)}.cg-card{display:flex;align-items:flex-start;gap:20px}.cg-icon{display:grid;place-items:center;flex:none;width:60px;height:60px;border-radius:14px;background:var(--ary-soft);color:var(--ary-accent)}.cg-card h2{margin:0 0 8px}.cg-open[hidden]{display:none!important}.cg-open{display:inline-flex;align-items:center;gap:10px;margin:20px 0 12px}.cg-card small{display:block;color:var(--ary-muted)}.cg-note{margin-top:18px}.cg-note h3{margin:0 0 12px}.cg-note p{margin:8px 0}@media(max-width:600px){.cg-card{flex-direction:column}}
 </style>
