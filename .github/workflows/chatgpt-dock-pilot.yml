@@ -1,0 +1,32 @@
+name: ARY - piloto de ventanas
+on:
+  pull_request:
+    branches: [sistema-astro]
+    paths:
+      - 'scripts/ARY-ChatGPT-Acoplar.ps1'
+      - 'src/pages/modulos/chatgpt-contabilidad/**'
+      - 'tests/chatgpt-contabilidad.test.mjs'
+      - '.github/workflows/chatgpt-dock-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Windows PowerShell syntax and compile native declarations
+        shell: powershell
+        run: |
+          $path = Join-Path $PWD 'scripts/ARY-ChatGPT-Acoplar.ps1'
+          $tokens = $null
+          $errors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+          $decl = $ast.Find({param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $n.Value.Contains('public static class AryDock')},$true)
+          if (-not $decl) { throw 'Native declarations not found' }
+          Add-Type -TypeDefinition $decl.Value -ErrorAction Stop
+          Write-Host 'PowerShell and Win32 declarations compile; desktop interaction not tested.'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/chatgpt-contabilidad.test.mjs
