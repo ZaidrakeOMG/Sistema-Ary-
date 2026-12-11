@@ -1,4 +1,4 @@
-# Pilot: bind two explicitly chosen browser windows on the local desktop.
+﻿# Pilot: bind two explicitly chosen browser windows on the local desktop.
 # No administrator, network service, browser injection, credentials or session access.
 # Run with Windows PowerShell 5.1 from the user's interactive Windows session.
 [CmdletBinding()]
@@ -17,6 +17,7 @@ public static class AryDock {
  [StructLayout(LayoutKind.Sequential)] public struct POINT {public int X,Y;}
  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
@@ -73,7 +74,7 @@ function Test-SameWindow([IntPtr]$handle,[uint32]$pidExpected,[long]$started) {
   return (Get-Process -Id $pidExpected).StartTime.Ticks -eq $started
  } catch {return $false}
 }
-$modulePattern='ChatGPT Contabilidad\s*[·\-]\s*Sistema ARY'
+$modulePattern='ChatGPT Contabilidad\s*[^A-Za-z0-9]{1,5}\s*Sistema ARY'
 Write-Host 'ARY | Piloto de ventanas acopladas'
 Write-Host 'Abre el módulo ChatGPT Contabilidad y el popup oficial; inicia sesión individualmente si hace falta.'
 $parent=Select-Window 'Selecciona la ventana principal Sistema ARY' $modulePattern
@@ -148,7 +149,13 @@ try {
     $groupMin=$true
     Start-Sleep -Milliseconds 350
    } else {
-    [void][AryDock]::Place($child,$area,($parentForeground -and -not $wasParentForeground))
+    if ([AryDock]::IsZoomed($child)) {
+     if (-not [AryDock]::IsZoomed($parent)) {[void][AryDock]::ShowWindowAsync($parent,3)}
+     [void][AryDock]::ShowWindowAsync($child,9)
+     Start-Sleep -Milliseconds 350
+     $area=[AryDock]::Area($parent,$Sidebar,$Header)
+    }
+    if ($null -ne $area) {[void][AryDock]::Place($child,$area,($parentForeground -and -not $wasParentForeground))}
    }
   }
   $wasParentForeground=$parentForeground
