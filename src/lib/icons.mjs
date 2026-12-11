@@ -23,7 +23,7 @@ const paths=Object.freeze({
  monitor:'M3 4h18v13H3z M8 21h8 M12 17v4',
  search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6',
 });
-const moduleIcons=Object.freeze({'examen':'exam','capacitacion-nuevos':'training','revision-encargados':'review','evaluacion-promotores':'people','auditoria-estacion':'audit','inventarios-combustible':'fuel','flotillas-vencimientos':'card','facturacion-monitor':'monitor','reuniones':'video'});
+const moduleIcons=Object.freeze({'examen':'exam','capacitacion-nuevos':'training','revision-encargados':'review','evaluacion-promotores':'people','auditoria-estacion':'audit','inventarios-combustible':'fuel','flotillas-vencimientos':'card','facturacion-monitor':'monitor','reuniones':'video','chatgpt-contabilidad':'chat'});
 export const iconForModule=id=>Object.hasOwn(moduleIcons,id)?moduleIcons[id]:'tools';
 export function iconSvg(name){
  const d=Object.hasOwn(paths,name)?paths[name]:paths.tools;

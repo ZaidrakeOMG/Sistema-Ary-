@@ -7,6 +7,7 @@ export const modules = [
  {id:'inventarios-combustible',permission:'Inventarios Combustible',name:'Inventarios de combustible',group:'Control',icon:'IN',description:'Existencias, compras, pipas y costos.',env:'ARY_INVENTARIOS_URL',fallback:'https://10.20.20.154:8090'},
  {id:'flotillas-vencimientos',permission:'Tarjetas por vencer',name:'Tarjetas de flotillas por vencer',group:'Control',icon:'TV',description:'Reporte de vencimientos de Polaris, solo lectura.'},
  {id:'facturacion-monitor',permission:'Monitor de facturación',name:'Monitor de facturación',group:'Control',icon:'MO',description:'Solicitudes, cola, folios y actividad del bot.'},
+ {id:'chatgpt-contabilidad',permission:'ChatGPT Contabilidad',name:'ChatGPT Contabilidad',group:'Colaboración',icon:'IA',description:'Acceso al asistente oficial de ChatGPT en el navegador.'},
  {id:'reuniones',permission:'Reuniones',name:'Reuniones',group:'Colaboración',icon:'VI',description:'Sala semanal de Google Meet y recordatorios.'}
 ];
 export const moduleById = id => modules.find(m=>m.id===id);
