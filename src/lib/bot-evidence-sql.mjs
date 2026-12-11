@@ -20,3 +20,17 @@ export async function getSqlEvidence(id,env=process.env,Pool=sql.ConnectionPool)
   return {status:'CAPTURADA',bytes};
  }finally{await pool.close().catch(()=>{});}
 }
+
+export async function getSqlSequence(id,env=process.env,Pool=sql.ConnectionPool){
+ if(!/^[a-f0-9]{32}$/i.test(id))throw Error('Solicitud inválida');
+ const pool=new Pool(evidenceSqlConfig(env));
+ try{
+  await pool.connect();
+  const result=await pool.request().input('id',sql.VarChar(80),id.toLowerCase()).query("IF OBJECT_ID(N'dbo.BotFacturacionSecuencias',N'U') IS NOT NULL SELECT Gif,Cuadros,Etapa FROM dbo.BotFacturacionSecuencias WHERE SolicitudId=@id AND FechaUtc>=DATEADD(day,-30,SYSUTCDATETIME()); ELSE SELECT CAST(NULL AS varbinary(max)) AS Gif WHERE 1=0;");
+  const row=result.recordset?.[0];
+  if(!row?.Gif)return {status:'SIN_SECUENCIA'};
+  const bytes=Buffer.from(row.Gif);
+  if(bytes.length<6||bytes.length>max||!['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString('ascii'))||!Number.isInteger(row.Cuadros)||row.Cuadros<1||row.Cuadros>20)throw Error('GIF inválido');
+  return {status:'CAPTURADA',bytes,frames:row.Cuadros};
+ }finally{await pool.close().catch(()=>{});}
+}

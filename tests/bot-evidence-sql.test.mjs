@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evidenceSqlConfig,getSqlEvidence} from '../src/lib/bot-evidence-sql.mjs';
+import {evidenceSqlConfig,getSqlEvidence,getSqlSequence} from '../src/lib/bot-evidence-sql.mjs';
 const env={SQL_USER:'test',SQL_PASSWORD:'test-only'};
 const id='a'.repeat(32);
 function fake(row){
@@ -19,4 +19,13 @@ test('consulta fija y parametrizada, usa credenciales existentes',async()=>{
  assert.deepEqual(await getSqlEvidence(id,env,fake(null)),{status:'SIN_REGISTRO'});
  await assert.rejects(getSqlEvidence('invalid',env,fake(null)));
  await assert.rejects(getSqlEvidence(id,env,fake({Png:Buffer.from('wrong')})));
+});
+
+test('secuencia privada por ID y validación de formato',async()=>{
+ const gif=Buffer.from('GIF89a-fixture');
+ assert.deepEqual(await getSqlSequence(id,env,fake({Gif:gif,Cuadros:3})),{status:'CAPTURADA',bytes:gif,frames:3});
+ assert.deepEqual(await getSqlSequence(id,env,fake(null)),{status:'SIN_SECUENCIA'});
+ await assert.rejects(getSqlSequence(id,env,fake({Gif:Buffer.from('wrong'),Cuadros:3})));
+ await assert.rejects(getSqlSequence(id,env,fake({Gif:gif,Cuadros:21})));
+ await assert.rejects(getSqlSequence('invalid',env,fake(null)));
 });
