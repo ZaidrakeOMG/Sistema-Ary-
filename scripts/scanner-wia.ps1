@@ -16,7 +16,7 @@ $item=$device.Items.Item(1)
 function Set-ScanProperty($obj,[int]$id,[int]$val){
  foreach($prop in $obj.Properties){if([int]$prop.PropertyID -eq $id){$prop.Value=$val;return}}
 }
-# Grayscale, 300 dpi, whole flatbed with letter scan extent.
+# Grayscale, 300 dpi, A4 scan extent within the LiDE 300 flatbed.
 Set-ScanProperty $item 6146 2
 Set-ScanProperty $item 6147 300
 Set-ScanProperty $item 6148 300

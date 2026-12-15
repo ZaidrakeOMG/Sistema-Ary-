@@ -46,7 +46,8 @@ $cs['Password']=$env:POLARIS_PASSWORD
 $cs['Encrypt']=$true
 $cs['TrustServerCertificate']=($env:POLARIS_TRUST_CERT -eq 'true')
 $cs['Connect Timeout']=10
-$conn=New-Object System.Data.SqlClient.SqlConnection($cs.ConnectionString)
+$conn=New-Object System.Data.SqlClient.SqlConnection
+$conn.ConnectionString=$cs.ConnectionString
 try {
  $conn.Open()
  $cmd=$conn.CreateCommand()
