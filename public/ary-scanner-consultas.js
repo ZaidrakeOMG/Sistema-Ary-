@@ -15,10 +15,10 @@ function crumbs(){const n=$('breadcrumb');n.replaceChildren(btn('Mis carpetas',(
 async function loadFolders(){if(!folderVisible())return;const seq=++folderSeq;crumbs();$('folder-status').textContent='Consultando carpetas…';$('folder-grid').replaceChildren();$('folder-prev').disabled=$('folder-next').disabled=true;try{
  const data=await(await request('carpetas',{path:JSON.stringify(trail.map(x=>x.key)),page:folderPage,search:$('folder-search').value.trim()})).json();if(seq!==folderSeq)return;
  const grid=$('folder-grid');
- for(const f of data.folders)grid.append(tile(f.label,f.count==null?'Carpeta':Number(f.count)===0?'Sin documentos':Number(f.count)+' documentos',true,()=>navigate([...trail,{key:f.key,label:f.label}])));
+ for(const f of data.folders)grid.append(tile(f.label,f.count==null?(trail.length===1?'Conteo no disponible':'Carpeta'):Number(f.count)===0?'Sin documentos':Number(f.count)+' documentos',true,()=>navigate([...trail,{key:f.key,label:f.label}])));
  for(const f of data.files)grid.append(tile(f.kind+' · '+(f.folio||'Sin folio'),'Página '+f.page,false,()=>openDoc('carpetas',f)));
  if(!grid.childNodes.length)grid.append(node('p',$('folder-search').value.trim()?'No hay coincidencias en esta carpeta.':'Esta carpeta está vacía.','sc-folder-empty'));
- $('folder-status').textContent=(data.total!=null?data.total+' carpetas · ':'')+'Página '+data.page;$('folder-prev').disabled=folderPage===1;$('folder-next').disabled=!data.more;
+ $('folder-status').textContent=(data.total!=null?data.total+' carpetas · ':'')+'Página '+data.page+(data.clientTotal!=null?' · '+data.clientTotal+' clientes de Polaris por categoría':'')+(data.warning?' · '+data.warning:'');$('folder-prev').disabled=folderPage===1;$('folder-next').disabled=!data.more;
  }catch(e){if(seq===folderSeq)$('folder-status').textContent=e.message;}}
 if(folderEnabled){
  $('folder-refresh').addEventListener('click',loadFolders);$('folder-up').addEventListener('click',()=>navigate(trail.slice(0,-1)));

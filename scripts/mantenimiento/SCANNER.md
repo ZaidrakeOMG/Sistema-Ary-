@@ -49,3 +49,6 @@ Carpetas siempre presenta las tres categorías, y dentro de cada una los cliente
 
 ## Apartados independientes (0.2.62)
 Escanear, Carpetas y Bitácora son pestañas del mismo módulo. Solo se muestra el apartado seleccionado y autorizado; se abre el primero permitido por defecto o el indicado en la URL si está autorizado. La cola de capturas se conserva al alternar pestañas, sin recargar la página. Carpetas y Bitácora consultan sus datos al abrirse; el agente Canon se comprueba solamente en Escanear. Se mantienen los permisos de los endpoints y no hay migración SQL ni cambio del agente.
+
+## Carpetas físicas de clientes (0.2.63)
+Al abrir Carpetas se sincronizan los directorios privados de las tres categorías para todos los clientes de Polaris, incluso sin escaneos. La misma ruta segura se usa para las imágenes nuevas; el nombre físico conserva la sanitización, truncado y sufijo hash existentes, mientras en pantalla se ve número y nombre completo. No se mueven ni borran registros históricos. Si falla el conteo de ScannerDocumentos, se muestran igualmente los clientes de Polaris y el conteo como no disponible. Si falta acceso de escritura al almacenamiento, el explorador muestra una advertencia. Sincronización manual opcional: npm run sincronizar-carpetas-scanner (desde el servidor con .env). No requiere migración SQL ni cambios al Canon.

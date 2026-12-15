@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {moduleById,canUse,canOpenModule,visibleModules} from '../src/lib/modules.mjs';
-import {fields,imagePath,validDate,clientNumber,scanDay,detectStation,groupIdentity,checkGroup,groupedImagePath,folderPath,logFilters,pageNumber,mergeClientFolders,folderPage} from '../src/lib/scanner.mjs';
+import {fields,imagePath,validDate,clientNumber,scanDay,detectStation,groupIdentity,checkGroup,groupedImagePath,folderPath,logFilters,pageNumber,mergeClientFolders,folderPage,catalogDirectoryPaths,clientFolderPath} from '../src/lib/scanner.mjs';
 test('scanner permission and classification',()=>{
  const m=moduleById('scanner-tickets');assert.ok(m);assert.equal(canUse({activo:true,apps:[]},m),false);assert.equal(canUse({activo:true,apps:[m.permission]},m),true);
  assert.equal(validDate('2026-02-30'),false);assert.throws(()=>fields({type:'unknown',kind:'Ticket'}));
@@ -72,4 +72,16 @@ test('scanner separa sus tres apartados sin desmontar capturas pendientes',()=>{
  assert.match(tabs,/ary-scanner-tab/);assert.doesNotMatch(tabs,/location\.reload|innerHTML|replaceChildren/);
  assert.match(read('public/ary-scan-capture.js'),/ary-scanner-tab/);
  assert.match(read('public/ary-scanner-consultas.js'),/ary-scanner-tab/);
+});
+
+test('se preparan directorios físicos de cada cliente en las tres categorías',()=>{
+ const c=[{NoCliente:401,NombreCompleto:'Cliente A'},{NoCliente:354,NombreCompleto:'Cliente B'}];
+ const dirs=catalogDirectoryPaths(c);
+ assert.equal(dirs.length,9);
+ for(const type of ['Flotillas','ARY Vales','Vales prepagados']){
+  const folder=clientFolderPath(type,401,'Cliente A');
+  assert.ok(dirs.includes(folder));assert.match(folder,/401 Cliente A/);
+  assert.ok(imagePath({type,clientNo:401,client:'Cliente A',id:'abc',ext:'png'}).startsWith(folder+'/'));
+ }
+ assert.ok(catalogDirectoryPaths([{NoCliente:5,NombreCompleto:'../../x'}]).every(p=>!p.split('/').includes('..')));
 });
