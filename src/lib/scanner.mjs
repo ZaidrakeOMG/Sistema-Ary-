@@ -9,6 +9,7 @@ import sharp from 'sharp';
 import {db} from './auth.mjs';
 import {ensureScannerSchema} from './scanner-schema.mjs';
 import {polarisConfig} from './flotillas.mjs';
+import {scannerStations,scannerStationCatalog,stationKey,matchesStation} from './scanner-stations.mjs';
 const exec=promisify(execFile), toolEnv=()=>Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|SYSTEMDRIVE|TEMP|TMP|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|PROGRAMFILES|PROGRAMDATA|TESSDATA_PREFIX|LANG|LC_ALL)$/i.test(k))), max=25*1024*1024, hash=b=>createHash('sha256').update(b).digest('hex');
 export const types=['ARY Vales','Vales prepagados','Flotillas'];
 const clean=(v,n=150)=>String(v??'').trim().slice(0,n);
@@ -65,6 +66,7 @@ export function checkGroup(rows,input,client,user,ids){
  if(rows.some(r=>r.userId!==user.id||r.clientNo!==client.number||r.type!==input.type))throw error(409,'El grupo pertenece a otra captura. Inicia un grupo nuevo.');
  if(rows.some(r=>r.captureId===ids.captureId&&r.kind!==input.kind))throw error(409,'El tipo de documento de esta captura ya fue registrado.');
  const ticket=rows.find(r=>r.kind==='Ticket');
+ if(ticket&&input.station&&stationKey(ticket.station)!==input.station)throw error(409,'El ticket del grupo pertenece a otra estación.');
  if(input.kind==='Vale'&&!ticket)throw error(409,'Guarda primero el ticket del grupo.');
  if(input.kind==='Ticket'&&ticket&&ticket.captureId!==ids.captureId)throw error(409,'Este grupo ya tiene un ticket. Inicia otro grupo.');
  return ticket||null;
@@ -137,11 +139,11 @@ async function lookup(folio,station){const query=process.env.ARY_SCANNER_POLARIS
  const p=await polaris,q=await p.request().input('folio',sql.NVarChar(100),folio).input('estacion',sql.NVarChar(100),station).query(query);
  return q.recordset.length===1?q.recordset[0]:null;
 }
-async function validate(r){r.status='Pendiente';r.amount=null;let msg='';
+async function validate(r,selectedStation=null){r.status='Pendiente';r.amount=null;let msg='';
  if(!r.folio||!r.station)msg='Falta folio o estación.';
  else if(!process.env.ARY_SCANNER_POLARIS_QUERY)msg='Falta configurar consulta de ventas Polaris.';
- else try{const a=await lookup(r.folio,r.station),date=a?.fecha instanceof Date?a.fecha.toISOString().slice(0,10):clean(a?.fecha).slice(0,10);
- if(a&&clean(a.folio,100)===r.folio&&clean(a.estacion,100).toLowerCase()===r.station.toLowerCase()&&clean(a.cliente)&&validDate(date)&&(!r.clientNo||clean(a.cliente).toLocaleLowerCase('es-MX')===r.client.toLocaleLowerCase('es-MX'))){Object.assign(r,{client:clean(a.cliente),station:clean(a.estacion,100),date,status:'Validado',amount:a.importe==null?null:Number(a.importe)});}else msg='Sin coincidencia única en Polaris.';}catch{msg='No se pudo consultar Polaris.';}
+ else try{const a=await lookup(r.folio,selectedStation?.noEs!=null?String(selectedStation.noEs):r.station),date=a?.fecha instanceof Date?a.fecha.toISOString().slice(0,10):clean(a?.fecha).slice(0,10);
+ if(a&&clean(a.folio,100)===r.folio&&(selectedStation?matchesStation(a.estacion,selectedStation):clean(a.estacion,100).toLowerCase()===r.station.toLowerCase())&&clean(a.cliente)&&validDate(date)&&(!r.clientNo||clean(a.cliente).toLocaleLowerCase('es-MX')===r.client.toLocaleLowerCase('es-MX'))){Object.assign(r,{client:clean(a.cliente),station:selectedStation?selectedStation.key:clean(a.estacion,100),date,status:'Validado',amount:a.importe==null?null:Number(a.importe)});}else msg='Sin coincidencia única en Polaris.';}catch{msg='No se pudo consultar Polaris.';}
  r.warning=clean((r.ocrWarning||'')+msg,400);
 }
 let busy=false;
@@ -167,7 +169,10 @@ export async function croppedScan(bytes,crop){
 }
 
 export async function upload(req,q,user){return exclusive(async()=>{
- const p=await pool(),ids=groupIdentity(q),client=await findClient(q.clientNo),input=fields({type:q.type,kind:q.kind,client:client.name});
+ const station=String(q.station??'').trim();
+ if(!scannerStations.includes(station))throw error(400,'Selecciona una estación antes de guardar.');
+ const p=await pool(),ids=groupIdentity(q),client=await findClient(q.clientNo),input=fields({type:q.type,kind:q.kind,client:client.name,station});
+ const selectedStation=(await scannerStationCatalog()).stations.find(s=>s.key===station);
  const groupRows=await scannerStage('consulta del grupo en SQL',async()=> (await p.request().input('group',sql.UniqueIdentifier,ids.groupId).query('SELECT '+columns+' FROM dbo.ScannerDocumentos WHERE GrupoId=@group ORDER BY Pagina,CreadoUtc')).recordset.map(hydrate));
  let anchor=checkGroup(groupRows,input,client,user,ids);
  const b=await body(req),ext=b.subarray(0,5).toString()==='%PDF-'?'pdf':b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png':b[0]===255&&b[1]===216&&b[2]===255?'jpg':'';
@@ -193,7 +198,7 @@ export async function upload(req,q,user){return exclusive(async()=>{
  }
  for(const {f,i,sha} of prepared){const bytes=await croppedScan(await fs.readFile(f),crop);
  const ocrFile=crop?path.join(work,'recorte-'+i+'.png'):f;if(crop)await fs.writeFile(ocrFile,bytes);
- const text=await recognize(ocrFile),r={...input,...text,...ids,id:randomUUID(),sha,ext:ext==='pdf'||crop?'png':ext,original,name:clean(q.name,180),page:i+1,userId:user.id,clientNo:client.number,scanDate:scanDay()};r.station=detectStation(text.ocr);if(!r.folio)r.folio=text.ocr.match(/\bfolio\s*[:#.-]?\s*(\d{2,20})\b/i)?.[1]||'';await validate(r);r.file=groupedImagePath(r,anchor);
+ const text=await recognize(ocrFile),r={...input,...text,...ids,id:randomUUID(),sha,ext:ext==='pdf'||crop?'png':ext,original,name:clean(q.name,180),page:i+1,userId:user.id,clientNo:client.number,scanDate:scanDay()};r.station=station;const detected=detectStation(text.ocr);if(detected&&((stationKey(detected)&&stationKey(detected)!==station)||(selectedStation.noEs!=null&&/^\d+$/.test(detected)&&Number(detected)!==selectedStation.noEs)))r.ocrWarning=(r.ocrWarning||'')+'Estación OCR distinta a la seleccionada; revisar. ';if(!r.folio)r.folio=text.ocr.match(/\bfolio\s*[:#.-]?\s*(\d{2,20})\b/i)?.[1]||'';await validate(r,selectedStation);r.file=groupedImagePath(r,anchor);
  if(!added)await scannerStage('guardar archivo original',()=>put(original,b));await scannerStage('guardar imagen del comprobante',()=>put(r.file,bytes));await scannerStage('insertar registro en SQL',()=>insert(p,r));if(!anchor)anchor=r;added++;}
  return {added,duplicates};
  }finally{await fs.rm(work,{recursive:true,force:true}).catch(()=>{});}

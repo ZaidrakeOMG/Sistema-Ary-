@@ -587,6 +587,19 @@ app.get('/api/pipas/polaris/estado', async (req, res) => {
   })
 })
 
+// Lightweight read-only catalog for Scanner; no inventory or sales queries.
+app.get('/api/polaris/catalogo-estaciones', async (_req,res)=>{
+  res.setHeader('Cache-Control','no-store')
+  const results=await Promise.allSettled(SQL_SERVERS.map(async server=>{
+    const pool=await getRemotePool(server,POLARIS_DATABASE)
+    const request=crearRequestPool(pool)
+    request.timeout=8000
+    const r=await request.query('SELECT NoES AS no_es, Estacion AS nombre_estacion FROM dbo.Estaciones WHERE NoES IS NOT NULL ORDER BY NoES')
+    return r.recordset.map(x=>({no_es:x.no_es,nombre_estacion:x.nombre_estacion}))
+  }))
+  res.json({stations:results.filter(x=>x.status==='fulfilled').flatMap(x=>x.value)})
+})
+
 app.get('/api/estaciones', async (req, res) => {
   try {
     const p = await getPool(req)

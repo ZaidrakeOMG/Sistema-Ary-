@@ -129,3 +129,19 @@ test('las columnas del scanner delimitan alias reservados y distinguen etapas de
  assert.match(source,/scannerStage\('insertar registro en SQL'/);
  assert.match(source,/scannerStage\('guardar imagen del comprobante'/);
 });
+
+test('estaciones de Scanner tienen claves romanas, APCHE y NoES confirmado de Polaris',async()=>{
+ const {scannerStations,stationKey,mergeScannerStations,matchesStation}=await import('../src/lib/scanner-stations.mjs');
+ assert.deepEqual(scannerStations,['ARY I','ARY II','ARY III','ARY IV','ARY V','ARY VI','APCHE']);
+ assert.equal(stationKey('ARY SUPER SERVICIOS I 6953'),'ARY I');
+ assert.equal(stationKey('ARY_6'),'ARY VI');
+ assert.equal(stationKey('GASOLINERA APACHE'),'APCHE');
+ const rows=mergeScannerStations([{no_es:6953,nombre_estacion:'ARY SUPER SERVICIOS I 6953'}]);
+ assert.equal(rows.length,7);assert.equal(rows[0].noEs,6953);assert.equal(rows[1].noEs,null);
+ assert.equal(matchesStation('6953',rows[0]),true);assert.equal(matchesStation('ARY II',rows[0]),false);
+ assert.equal(mergeScannerStations([{no_es:1,nombre_estacion:'ARY I'},{no_es:2,nombre_estacion:'ARY I'}])[0].noEs,null);
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ assert.match(read('public/ary-scan-capture.js'),/station:\$\('station'\)\.value/);
+ assert.match(read('src/lib/scanner.mjs'),/r\.station=station;/);
+ assert.match(read('services/inventarios-combustible/server.js'),/SELECT NoES AS no_es, Estacion AS nombre_estacion FROM dbo\.Estaciones/);
+});
