@@ -1,0 +1,18 @@
+---
+import Icon from './Icon.astro';
+import {iconForModule} from '../lib/icons.mjs';
+import {moduleById} from '../lib/modules.mjs';
+const {selected=[],disabled=false}=Astro.props;
+const sections=[
+ {id:'scanner-tickets',label:'Escanear',description:'Capturar, importar y guardar tickets y vales.'},
+ {id:'scanner-carpetas',label:'Carpetas',description:'Navegar, visualizar y descargar comprobantes.'},
+ {id:'scanner-bitacora',label:'Bitácora',description:'Consultar registros, historial y corregir clasificación.'}
+].map(s=>({...s,permission:moduleById(s.id).permission}));
+---
+<div class="ar-scanner-group" role="group" aria-label="Scanner Tickets y Vales" data-scanner-permissions>
+ <div class="ar-scanner-heading"><span class="ar-module-icon"><Icon name={iconForModule('scanner-tickets')}/></span><div><b>Scanner Tickets y Vales</b><small>Permisos independientes por apartado</small></div></div>
+ <div class="ar-scanner-children">{sections.map(s=><label class="ar-perm ar-scanner-subpermission"><span class="ar-perm-copy"><b>{s.label}</b><small>{s.description}</small></span><input type="checkbox" name="apps" value={s.permission} checked={selected.includes(s.permission)} disabled={disabled} aria-label={'Permitir Scanner: '+s.label}/></label>)}</div>
+</div>
+<style>
+.ar-scanner-group{border:1px solid var(--ary-line);border-radius:11px;margin:8px 0;padding:10px;background:var(--ary-bg)}.ar-scanner-heading{display:flex;align-items:center;gap:9px;padding-bottom:8px}.ar-scanner-heading div{min-width:0;display:grid;gap:3px}.ar-scanner-heading b{font-size:13px;line-height:1.3}.ar-scanner-heading small{font-size:11px;color:var(--ary-muted)}.ar-scanner-children{border-left:2px solid var(--ary-line);margin-left:15px;padding-left:12px}.ar-scanner-subpermission{padding:10px 0}.ar-scanner-subpermission+.ar-scanner-subpermission{border-top:1px solid var(--ary-line)}
+</style>

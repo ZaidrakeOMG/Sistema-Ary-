@@ -161,3 +161,20 @@ test('buscador de clientes Polaris filtra por nombre, número, acentos y palabra
  assert.match(read('public/ary-scan-capture.js'),/navigator\.clipboard\.writeText/);
  assert.match(read('public/ary-scan-capture.js'),/clientDialog\.showModal/);
 });
+
+test('administración agrupa los tres subpermisos Scanner sin cambiar sus claves',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const admin=read('src/pages/admin.astro'),component=read('src/components/AdminScannerPermissions.astro');
+ assert.equal((admin.match(/<AdminScannerPermissions /g)||[]).length,2);
+ assert.match(admin,/group===group&&!m\.parent/);
+ assert.match(component,/checked=\{selected\.includes\(s\.permission\)\}/);
+ assert.match(component,/name="apps"/);
+ const ids=['scanner-tickets','scanner-carpetas','scanner-bitacora'];
+ const permissions=['Scanner Tickets y Vales','Carpetas Scanner','Bitácora Scanner'];
+ assert.deepEqual(ids.map(id=>moduleById(id).permission),permissions);
+ for(let mask=0;mask<8;mask++){
+  const user={activo:true,apps:permissions.filter((_,i)=>mask&(1<<i))};
+  assert.equal(canOpenModule(user,moduleById(ids[0])),mask!==0);
+  for(const [i,id] of ids.entries())assert.equal(canUse(user,moduleById(id)),Boolean(mask&(1<<i)));
+ }
+});

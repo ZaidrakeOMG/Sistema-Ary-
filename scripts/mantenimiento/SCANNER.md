@@ -67,3 +67,6 @@ Seleccionar ARY I a VI o APCHE antes de escanear/importar. La clave elegida se g
 
 ## Buscar cliente por nombre (0.2.68)
 Botón Buscar cliente junto al número de cliente abre un diálogo dentro de Escanear. Consulta el catálogo Polaris existente, por palabras del nombre/razón social o número, sin distinguir acentos y con 30 resultados por página. Permite copiar el número o usarlo directamente; al usarlo se ejecuta la validación habitual de cliente por número. Se impide cambiar de cliente una vez iniciada la captura de un grupo. Sin cambios SQL, dependencias o agente Canon.
+
+## Subpermisos en Administración (0.2.69)
+En Usuarios y permisos → Control, Scanner Tickets y Vales agrupa Escanear, Carpetas y Bitácora como tres casillas independientes, tanto al editar como al crear usuarios. Se conservan las claves Scanner Tickets y Vales, Carpetas Scanner y Bitácora Scanner ya guardadas en apps_permitidas. No hay casilla de permiso padre adicional: cualquiera de las tres habilita la entrada Scanner y solamente sus propias pestañas y endpoints. Ninguna deshabilita el módulo. El Super Admin mantiene su acceso global. No requiere migración SQL.
