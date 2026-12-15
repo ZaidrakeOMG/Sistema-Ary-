@@ -22,3 +22,10 @@ END;
 
 IF COL_LENGTH('dbo.ScannerDocumentos','NoCliente') IS NULL
  ALTER TABLE dbo.ScannerDocumentos ADD NoCliente int NULL;
+
+IF COL_LENGTH('dbo.ScannerDocumentos','GrupoId') IS NULL
+ ALTER TABLE dbo.ScannerDocumentos ADD GrupoId uniqueidentifier NULL;
+IF COL_LENGTH('dbo.ScannerDocumentos','CapturaId') IS NULL
+ ALTER TABLE dbo.ScannerDocumentos ADD CapturaId uniqueidentifier NULL;
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.ScannerDocumentos') AND name=N'IX_Scanner_Grupo')
+ EXEC(N'CREATE INDEX IX_Scanner_Grupo ON dbo.ScannerDocumentos(GrupoId, CapturaId)');

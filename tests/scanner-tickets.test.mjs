@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {moduleById,canUse} from '../src/lib/modules.mjs';
-import {fields,imagePath,validDate,clientNumber,scanDay,detectStation} from '../src/lib/scanner.mjs';
+import {fields,imagePath,validDate,clientNumber,scanDay,detectStation,groupIdentity,checkGroup,groupedImagePath} from '../src/lib/scanner.mjs';
 test('scanner permission and classification',()=>{
  const m=moduleById('scanner-tickets');assert.ok(m);assert.equal(canUse({activo:true,apps:[]},m),false);assert.equal(canUse({activo:true,apps:[m.permission]},m),true);
  assert.equal(validDate('2026-02-30'),false);assert.throws(()=>fields({type:'unknown',kind:'Ticket'}));
@@ -13,3 +13,16 @@ test('scanner migration only targets ARY_SISTEMA',()=>{const s=readFileSync(new 
 
 test('captura y bitácora requieren permisos distintos',()=>{const a=moduleById('scanner-tickets'),b=moduleById('scanner-bitacora');assert.equal(canUse({activo:true,apps:[a.permission]},b),false);assert.equal(canUse({activo:true,apps:[b.permission]},a),false);});
 test('numero de cliente, fecha y estación OCR',()=>{assert.equal(clientNumber('00401'),401);assert.throws(()=>clientNumber('1 OR 1=1'));assert.equal(scanDay(new Date('2026-12-15T04:30:00Z')),'2026-12-14');assert.equal(detectStation('Estación: 11507'),'11507');assert.equal(detectStation('ARY III'),'ARY III');assert.equal(detectStation('sin estación'),'');});
+
+test('un ticket y varios vales conservan el grupo aunque tengan otros folios',()=>{
+ const ids={groupId:'12345678-1234-1234-1234-123456789abc',captureId:'12345678-1234-1234-1234-123456789abd'};
+ const user={id:7},client={number:401},input={kind:'Ticket',type:'ARY Vales'};
+ assert.deepEqual(groupIdentity(ids),ids);
+ assert.equal(checkGroup([],input,client,user,ids),null);
+ assert.throws(()=>checkGroup([],{...input,kind:'Vale'},client,user,ids));
+ const ticket={...ids,userId:7,clientNo:401,type:input.type,kind:'Ticket',file:'documentos/cliente/Grupo_abc/ticket.png'};
+ assert.equal(checkGroup([ticket],{...input,kind:'Vale'},client,user,{...ids,captureId:'12345678-1234-1234-1234-123456789abe'}),ticket);
+ assert.throws(()=>checkGroup([ticket],input,client,{id:8},ids));
+ assert.throws(()=>checkGroup([ticket],input,client,user,{...ids,captureId:'12345678-1234-1234-1234-123456789abe'}));
+ assert.equal(groupedImagePath({id:'vale',ext:'png'},ticket),'documentos/cliente/Grupo_abc/vale.png');
+});
