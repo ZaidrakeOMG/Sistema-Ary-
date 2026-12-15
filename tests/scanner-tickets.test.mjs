@@ -60,3 +60,16 @@ test('carpetas muestran clientes Polaris vacíos y preservan los históricos',()
  assert.equal(folderPage(folders,1,'354').folders[0].key,'I:354');
  assert.equal(folderPage(Array.from({length:61},(_,i)=>({label:String(i)})),1).more,true);
 });
+
+test('scanner separa sus tres apartados sin desmontar capturas pendientes',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const page=read('src/pages/modulos/scanner-tickets/index.astro'),consultas=read('src/components/ScannerConsultas.astro'),tabs=read('public/ary-scanner-tabs.js');
+ assert.match(page,/role="tablist"/);assert.match(page,/data-scanner-tab/);
+ assert.match(page,/hidden=\{initial!=='scanner-captura'\}/);
+ assert.match(consultas,/hidden=\{initial!=='scanner-carpetas'\}/);
+ assert.match(consultas,/hidden=\{initial!=='scanner-bitacora'\}/);
+ assert.match(tabs,/panels\[n\]\.hidden=!selected/);
+ assert.match(tabs,/ary-scanner-tab/);assert.doesNotMatch(tabs,/location\.reload|innerHTML|replaceChildren/);
+ assert.match(read('public/ary-scan-capture.js'),/ary-scanner-tab/);
+ assert.match(read('public/ary-scanner-consultas.js'),/ary-scanner-tab/);
+});
