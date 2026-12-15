@@ -7,7 +7,7 @@ import {PDFDocument} from 'pdf-lib';
 import sql from 'mssql';
 import {db} from './auth.mjs';
 import {polarisConfig} from './flotillas.mjs';
-const exec=promisify(execFile), max=25*1024*1024, hash=b=>createHash('sha256').update(b).digest('hex');
+const exec=promisify(execFile), toolEnv=()=>Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|SYSTEMDRIVE|TEMP|TMP|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|PROGRAMFILES|PROGRAMDATA|TESSDATA_PREFIX|LANG|LC_ALL)$/i.test(k))), max=25*1024*1024, hash=b=>createHash('sha256').update(b).digest('hex');
 export const types=['ARY Vales','Vales prepagados','Flotillas'];
 const clean=(v,n=150)=>String(v??'').trim().slice(0,n);
 export const error=(status,message)=>Object.assign(Error(message),{status});
@@ -18,7 +18,7 @@ function root(){const cwd=process.cwd(),r=path.resolve(process.env.ARY_SCANNER_D
 export function segment(v){v=clean(v);return (v.normalize('NFKC').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/^\.+|[. ]+$/g,'').slice(0,36)||'Sin identificar')+'_'+hash(v).slice(0,10);}
 export function imagePath(r){return ['documentos',segment(r.type),segment(r.client||'Sin identificar'),segment(r.station||'Sin estación'),r.date?.slice(0,4)||'Sin año',r.date?.slice(0,7)||'Sin mes',r.date||'Sin fecha',segment(r.folio||'Sin folio'),r.id+'.'+r.ext].join('/');}
 function file(p){const a=root(),b=path.resolve(a,p);if(!within(a,b)||a===b)throw error(500,'Ruta inválida.');return b;}
-async function put(p,bytes){const f=file(p);await fs.mkdir(path.dirname(f),{recursive:true});await fs.writeFile(f,bytes,{flag:'wx'});}
+async function put(p,bytes){const f=file(p);await fs.mkdir(path.dirname(f),{recursive:true});try{await fs.writeFile(f,bytes,{flag:'wx'});}catch(e){if(e.code!=='EEXIST'||hash(await fs.readFile(f))!==hash(bytes))throw e;}}
 async function pool(){const p=await db();const q=await p.request().query("SELECT DB_NAME() AS db, OBJECT_ID(N'dbo.ScannerDocumentos',N'U') AS tabla");if(q.recordset[0]?.db!=='ARY_SISTEMA'||!q.recordset[0]?.tabla)throw error(503,'Falta instalar la tabla ScannerDocumentos en ARY_SISTEMA.');return p;}
 const columns="CONVERT(varchar(36),Id) id,Tipo type,Documento kind,Folio folio,Cliente client,Estacion station,CONVERT(varchar(10),FechaVenta,23) date,Estado status,Importe amount,RutaImagen file,RutaOriginal original,Huella sha,NombreOriginal name,Pagina page,Extension ext,TextoOCR ocr,Aviso warning,UsuarioId userId,CreadoUtc createdAt,ModificadoUtc updatedAt,ModificadoPor updatedBy,Historial history";
 function hydrate(r){if(!r)return null;return {...r,date:r.date||'',history:JSON.parse(r.history||'[]')};}
@@ -28,7 +28,7 @@ const uuid=v=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.
 async function read(p,id){if(!uuid(id))throw error(404,'Documento no encontrado.');const q=await p.request().input('id',sql.UniqueIdentifier,id).query('SELECT '+columns+' FROM dbo.ScannerDocumentos WHERE Id=@id');const r=hydrate(q.recordset[0]);if(!r)throw error(404,'Documento no encontrado.');return r;}
 function bind(req,r){return req.input('id',sql.UniqueIdentifier,r.id).input('type',sql.NVarChar(30),r.type).input('kind',sql.NVarChar(10),r.kind).input('folio',sql.NVarChar(100),r.folio).input('client',sql.NVarChar(150),r.client).input('station',sql.NVarChar(100),r.station).input('date',sql.Date,r.date?new Date(r.date+'T00:00:00Z'):null).input('status',sql.NVarChar(15),r.status).input('amount',sql.Decimal(18,2),r.amount).input('file',sql.NVarChar(600),r.file).input('warning',sql.NVarChar(400),r.warning);}
 async function insert(p,r){await bind(p.request(),r).input('original',sql.NVarChar(600),r.original).input('sha',sql.Char(64),r.sha).input('name',sql.NVarChar(180),r.name).input('page',sql.Int,r.page).input('ext',sql.VarChar(3),r.ext).input('ocr',sql.NVarChar(sql.MAX),r.ocr).input('user',sql.Int,r.userId).query('INSERT dbo.ScannerDocumentos(Id,Tipo,Documento,Folio,Cliente,Estacion,FechaVenta,Estado,Importe,RutaImagen,RutaOriginal,Huella,NombreOriginal,Pagina,Extension,TextoOCR,Aviso,UsuarioId) VALUES(@id,@type,@kind,@folio,@client,@station,@date,@status,@amount,@file,@original,@sha,@name,@page,@ext,@ocr,@warning,@user)');}
-async function recognize(f){try{const r=await exec(process.env.ARY_TESSERACT_PATH||'tesseract',[f,'stdout','-l','spa','--psm','6'],{timeout:60000,maxBuffer:1024*1024,windowsHide:true});return {ocr:r.stdout.slice(0,12000),ocrWarning:''};}catch{return {ocr:'',ocrWarning:'OCR no disponible o ilegible. '};}}
+async function recognize(f){try{const r=await exec(process.env.ARY_TESSERACT_PATH||'tesseract',[f,'stdout','-l','spa','--psm','6'],{timeout:60000,maxBuffer:1024*1024,windowsHide:true,env:toolEnv()});return {ocr:r.stdout.slice(0,12000),ocrWarning:''};}catch{return {ocr:'',ocrWarning:'OCR no disponible o ilegible. '};}}
 let polaris;
 async function lookup(folio,station){const query=process.env.ARY_SCANNER_POLARIS_QUERY;if(!query)return null;
  if(!/^\s*SELECT\b/i.test(query)||!query.includes('@folio')||!query.includes('@estacion')||/[;]/.test(query))throw Error('Consulta no configurada correctamente');
@@ -55,7 +55,7 @@ export async function upload(req,q,user){return exclusive(async()=>{
  if(ext==='pdf'){const doc=await PDFDocument.load(b).catch(()=>{throw error(400,'PDF inválido o protegido.');});const count=doc.getPageCount();if(count<1||count>50)throw error(400,'PDF de 1 a 50 páginas.');
  if(doc.getPages().some(pg=>{const {width,height}=pg.getSize();return width>1200||height>1200||width<1||height<1;}))throw error(400,'Tamaño de página PDF no admitido.');
  const gs=process.env.ARY_GHOSTSCRIPT_PATH;if(!gs||!path.isAbsolute(gs))throw error(503,'Configura Ghostscript en ARY_GHOSTSCRIPT_PATH.');
- try{await exec(gs,['-dSAFER','-dBATCH','-dNOPAUSE','-sDEVICE=pnggray','-r300','-sOutputFile='+path.join(work,'pagina-%03d.png'),source],{timeout:180000,maxBuffer:1024*1024,windowsHide:true});}catch{throw error(422,'No se pudo convertir el PDF con Ghostscript.');}
+ try{await exec(gs,['-dSAFER','-dBATCH','-dNOPAUSE','-sDEVICE=pnggray','-r300','-sOutputFile='+path.join(work,'pagina-%03d.png'),source],{timeout:180000,maxBuffer:1024*1024,windowsHide:true,env:toolEnv()});}catch{throw error(422,'No se pudo convertir el PDF con Ghostscript.');}
  pages=(await fs.readdir(work)).filter(n=>/^pagina-\d+\.png$/.test(n)).sort().map(n=>path.join(work,n));if(pages.length!==count)throw error(422,'Conversión PDF incompleta.');}
  let added=0,duplicates=0;
  for(let i=0;i<pages.length;i++){const f=pages[i],info=await fs.stat(f);if(info.size>max)throw error(413,'Imagen generada demasiado grande.');const bytes=await fs.readFile(f),sha=hash(bytes);const d=await p.request().input('type',sql.NVarChar(30),input.type).input('kind',sql.NVarChar(10),input.kind).input('sha',sql.Char(64),sha).query('SELECT TOP 1 Id FROM dbo.ScannerDocumentos WHERE Tipo=@type AND Documento=@kind AND Huella=@sha');if(d.recordset.length){duplicates++;continue;}
