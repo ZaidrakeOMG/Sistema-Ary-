@@ -8,6 +8,8 @@ import {services,directory,root,integratedURL} from './services.mjs';
 import {checkDatabase,originalConfigCheck} from './check-databases.mjs';
 import {loadLocalTls,applyLocalTls} from './local-tls.mjs';
 import {internalMode,applyInternalMode} from './internal-mode.mjs';
+import {db as scannerDatabase} from '../src/lib/auth.mjs';
+import {ensureScannerSchema} from '../src/lib/scanner-schema.mjs';
 const children=[];let closing=false;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const listening=(port)=>new Promise(resolve=>{const c=net.connect({port,host:'127.0.0.1'});let done=false;const finish=v=>{if(done)return;done=true;c.destroy();resolve(v)};c.setTimeout(750);c.once('connect',()=>finish(true));c.once('error',()=>finish(false));c.once('timeout',()=>finish(false))});
@@ -39,6 +41,11 @@ try{
  console.log('Verificando las seis conexiones SQL y sus tablas (solo lectura)...');
  const results=await Promise.all([checkDatabase('portal',process.env).then(r=>({apartado:'portal',...r})),...configs.map(async ({s,config})=>({apartado:s.id,...await checkDatabase(s.id,config)}))]);
  console.table(results);
+ // Prepare only the scanner schema in ARY_SISTEMA, without changing other databases.
+ let scannerPool;
+ try{scannerPool=await scannerDatabase();await ensureScannerSchema(scannerPool);console.log('Scanner SQL: dbo.ScannerDocumentos lista en ARY_SISTEMA.');}
+ catch(e){console.warn('Scanner SQL: no se pudo preparar la tabla; se reintentará al utilizar el módulo. '+(e.code||e.message));}
+ finally{if(scannerPool)await scannerPool.close().catch(()=>{});}
  for(const {s,config} of configs){const match=await originalConfigCheck(s,config);if(match.estado!=='OK')console.warn(s.id+': '+match.detalle);}
  if(results.some(r=>r.estado==='ERROR'))console.warn('Hay conexiones o esquemas pendientes. El portal se iniciará para diagnóstico; revisa las filas ERROR.');
  for(const {s,dir,config} of configs){

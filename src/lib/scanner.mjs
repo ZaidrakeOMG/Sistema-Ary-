@@ -7,6 +7,7 @@ import {PDFDocument} from 'pdf-lib';
 import sql from 'mssql';
 import sharp from 'sharp';
 import {db} from './auth.mjs';
+import {ensureScannerSchema} from './scanner-schema.mjs';
 import {polarisConfig} from './flotillas.mjs';
 const exec=promisify(execFile), toolEnv=()=>Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|SYSTEMDRIVE|TEMP|TMP|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|PROGRAMFILES|PROGRAMDATA|TESSDATA_PREFIX|LANG|LC_ALL)$/i.test(k))), max=25*1024*1024, hash=b=>createHash('sha256').update(b).digest('hex');
 export const types=['ARY Vales','Vales prepagados','Flotillas'];
@@ -24,7 +25,14 @@ export function clientFolderPath(type,number,name){
 export function imagePath(r){return [clientFolderPath(r.type,r.clientNo,r.client),segment(r.station||'Sin estación'),(r.scanDate||r.date)?.slice(0,4)||'Sin año',(r.scanDate||r.date)?.slice(0,7)||'Sin mes',r.scanDate||r.date||'Sin fecha',segment(r.folio||'Sin folio'),r.id+'.'+r.ext].join('/');}
 function file(p){const a=root(),b=path.resolve(a,p);if(!within(a,b)||a===b)throw error(500,'Ruta inválida.');return b;}
 async function put(p,bytes){const f=file(p);await fs.mkdir(path.dirname(f),{recursive:true});try{await fs.writeFile(f,bytes,{flag:'wx'});}catch(e){if(e.code!=='EEXIST'||hash(await fs.readFile(f))!==hash(bytes))throw e;}}
-async function pool(){const p=await db();const q=await p.request().query("SELECT DB_NAME() AS db, OBJECT_ID(N'dbo.ScannerDocumentos',N'U') AS tabla, COL_LENGTH('dbo.ScannerDocumentos','NoCliente') AS clienteCol, COL_LENGTH('dbo.ScannerDocumentos','GrupoId') AS grupoCol, COL_LENGTH('dbo.ScannerDocumentos','CapturaId') AS capturaCol");if(q.recordset[0]?.db!=='ARY_SISTEMA'||!q.recordset[0]?.tabla||!q.recordset[0]?.clienteCol||!q.recordset[0]?.grupoCol||!q.recordset[0]?.capturaCol)throw error(503,'Falta actualizar la tabla ScannerDocumentos. Ejecuta INSTALAR_SCANNER.bat.');return p;}
+async function pool(){
+ try{return await ensureScannerSchema(await db());}
+ catch(e){
+  console.error('Scanner SQL:',e.code||e.name,e.number||'',e.message);
+  if(e.status)throw e;
+  throw error(503,'No se pudo preparar ScannerDocumentos en ARY_SISTEMA. Revisa conexión y permisos CREATE TABLE/ALTER del usuario SQL. Los escaneos pendientes se conservan.');
+ }
+}
 const columns="CONVERT(varchar(36),Id) id,Tipo type,Documento kind,Folio folio,Cliente client,NoCliente clientNo,CONVERT(varchar(36),GrupoId) groupId,CONVERT(varchar(36),CapturaId) captureId,Estacion station,CONVERT(varchar(10),FechaVenta,23) date,Estado status,Importe amount,RutaImagen file,RutaOriginal original,Huella sha,NombreOriginal name,Pagina page,Extension ext,TextoOCR ocr,Aviso warning,UsuarioId userId,CreadoUtc createdAt,ModificadoUtc updatedAt,ModificadoPor updatedBy,Historial history";
 function hydrate(r){if(!r)return null;return {...r,date:r.date||'',scanDate:scanDay(new Date(r.createdAt)),history:JSON.parse(r.history||'[]')};}
 const visible=({file,original,sha,...r})=>r;

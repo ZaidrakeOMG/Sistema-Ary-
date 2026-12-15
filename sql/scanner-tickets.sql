@@ -1,4 +1,10 @@
 IF DB_NAME() <> N'ARY_SISTEMA' THROW 50001, 'Ejecutar exclusivamente en ARY_SISTEMA', 1;
+SET XACT_ABORT ON;
+BEGIN TRY
+ BEGIN TRANSACTION;
+ DECLARE @scannerLock int;
+ EXEC @scannerLock=sys.sp_getapplock @Resource=N'ARY_SISTEMA.ScannerDocumentos.Schema', @LockMode=N'Exclusive', @LockOwner=N'Transaction', @LockTimeout=5000;
+ IF @scannerLock<0 THROW 50002, 'No se obtuvo el bloqueo de migracion Scanner', 1;
 IF OBJECT_ID(N'dbo.ScannerDocumentos',N'U') IS NULL
 BEGIN
  CREATE TABLE dbo.ScannerDocumentos(
@@ -29,3 +35,9 @@ IF COL_LENGTH('dbo.ScannerDocumentos','CapturaId') IS NULL
  ALTER TABLE dbo.ScannerDocumentos ADD CapturaId uniqueidentifier NULL;
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.ScannerDocumentos') AND name=N'IX_Scanner_Grupo')
  EXEC(N'CREATE INDEX IX_Scanner_Grupo ON dbo.ScannerDocumentos(GrupoId, CapturaId)');
+ COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+ IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+ THROW;
+END CATCH;

@@ -104,3 +104,19 @@ test('recorte de captura se envía como coordenadas con el archivo original',()=
  assert.match(lib,/put\(original,b\)/);
  assert.match(lib,/croppedScan\(await fs\.readFile\(f\),crop\)/);
 });
+
+test('preparación de Scanner se ejecuta automáticamente, valida base y reintenta si falla',async()=>{
+ const {ensureScannerSchema,scannerMigrationSQL}=await import('../src/lib/scanner-schema.mjs');
+ const columns=['Id','Tipo','Documento','Folio','Cliente','Estacion','FechaVenta','Estado','Importe','RutaImagen','RutaOriginal','Huella','NombreOriginal','Pagina','Extension','TextoOCR','Aviso','UsuarioId','CreadoUtc','ModificadoUtc','ModificadoPor','Historial','NoCliente','GrupoId','CapturaId'];
+ let migrated=false,batches=0;
+ const fake={request:()=>({query:async()=>({recordsets:[[{base:'ARY_SISTEMA'}],(migrated?columns:[]).map(name=>({name}))]}),batch:async sql=>{assert.equal(sql,scannerMigrationSQL);batches++;migrated=true;}})};
+ await Promise.all([ensureScannerSchema(fake),ensureScannerSchema(fake)]);
+ assert.equal(batches,1);await ensureScannerSchema(fake);assert.equal(batches,1);
+ const wrong={request:()=>({query:async()=>({recordsets:[[{base:'Polaris'}],[]]}),batch:async()=>assert.fail('No debe escribir en Polaris')})};
+ await assert.rejects(ensureScannerSchema(wrong),/otra base/);
+ let attempts=0;
+ const retry={request:()=>({query:async()=>({recordsets:[[{base:'ARY_SISTEMA'}],[]]}),batch:async()=>{attempts++;throw Error('permiso');}})};
+ await assert.rejects(ensureScannerSchema(retry));await assert.rejects(ensureScannerSchema(retry));assert.equal(attempts,2);
+ assert.equal(scannerMigrationSQL,readFileSync(new URL('../sql/scanner-tickets.sql',import.meta.url),'utf8'));
+ assert.match(readFileSync(new URL('../scripts/start-all.mjs',import.meta.url),'utf8'),/await ensureScannerSchema\(scannerPool\)/);
+});
