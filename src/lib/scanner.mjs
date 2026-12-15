@@ -247,6 +247,26 @@ async function clientCatalog(){
  })().finally(()=>{clientCatalogPending=null;});
  return clientCatalogPending;
 }
+export function filterScannerClients(catalog,raw,pageRaw=1){
+ const query=clean(raw,150),page=pageNumber(pageRaw);
+ const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-MX').replace(/\s+/g,' ').trim();
+ const q=normalize(query),terms=q.split(' ').filter(Boolean);
+ if(q.length<2)return {clients:[],total:0,page,more:false};
+ const unique=new Map();
+ for(const row of catalog){
+  const number=Number(row.NoCliente),name=clean(row.NombreCompleto);
+  if(!Number.isInteger(number)||number<1||number>2147483647||!name)continue;
+  const label=normalize(number+' '+name);
+  if(terms.every(term=>label.includes(term)))unique.set(number,{number,name});
+ }
+ const clients=[...unique.values()].sort((a,b)=>a.name.localeCompare(b.name,'es-MX',{sensitivity:'base'})||a.number-b.number);
+ return {clients:clients.slice((page-1)*30,page*30),total:clients.length,page,more:clients.length>page*30};
+}
+export async function searchScannerClients(raw,page){
+ if(clean(raw,150).length<2)return filterScannerClients([],raw,page);
+ return filterScannerClients(await clientCatalog(),raw,page);
+}
+
 export function mergeClientFolders(catalog,stored){
  const entries=new Map(stored.map(r=>[r.key,{...r,count:Number(r.count)}]));
  for(const c of catalog){

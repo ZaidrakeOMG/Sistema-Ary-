@@ -9,7 +9,7 @@ function installActions(){ $('install').hidden=setupRequested;$('run').hidden=!s
 const maxFiles=20,maxBytes=100*1024*1024;
 function uuid(){const a=crypto.getRandomValues(new Uint8Array(16));a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;const h=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');}
 function status(msg){$('message').textContent=msg;}
-function buttons(){const ready=!!client&&!!$('station').value&&!busy;const first=queue.length===0,hasTicket=queue.some(x=>x.kind==='Ticket');for(const id of ['client','type','station'])$(id).disabled=busy||!first;$('kind').value=hasTicket?'Vale':'Ticket';$('kind').disabled=true;$('start').textContent=hasTicket?'Escanear siguiente vale':'Escanear ticket';$('start').disabled=!ready||!connected||checking||startedSaving||queue.length>=maxFiles;$('file').disabled=!ready||startedSaving||queue.length>=maxFiles;$('save').disabled=!ready||!hasTicket||!queue.some(x=>!x.saved);$('discard').disabled=busy||selected<0||queue[selected]?.saved||queue[selected]?.attempted||queue[selected]?.kind==='Ticket'&&queue.length>1;$('reset').disabled=busy||!queue.length||queue.some(x=>x.saved||x.attempted);$('check').disabled=busy||checking;}
+function buttons(){const ready=!!client&&!!$('station').value&&!busy;const first=queue.length===0;$('find-client').disabled=busy||!first;const hasTicket=queue.some(x=>x.kind==='Ticket');for(const id of ['client','type','station'])$(id).disabled=busy||!first;$('kind').value=hasTicket?'Vale':'Ticket';$('kind').disabled=true;$('start').textContent=hasTicket?'Escanear siguiente vale':'Escanear ticket';$('start').disabled=!ready||!connected||checking||startedSaving||queue.length>=maxFiles;$('file').disabled=!ready||startedSaving||queue.length>=maxFiles;$('save').disabled=!ready||!hasTicket||!queue.some(x=>!x.saved);$('discard').disabled=busy||selected<0||queue[selected]?.saved||queue[selected]?.attempted||queue[selected]?.kind==='Ticket'&&queue.length>1;$('reset').disabled=busy||!queue.length||queue.some(x=>x.saved||x.attempted);$('check').disabled=busy||checking;}
 async function response(r){if(!r.ok){const j=await r.json().catch(()=>({}));throw Object.assign(Error(j.error||'Error HTTP '+r.status),{installed:j.installed===true});}return r;}
 
 let zoom=1,fitPage=false,editorItem=null,cropMode=false,selection=null,drag=null,editorRevision=0;
@@ -97,6 +97,54 @@ function reset(){for(const x of queue)releaseCapture(x);queue=[];selected=-1;gro
 function add(b,name){if(!b.size||b.size>25*1024*1024)throw Error('Archivo vacío o mayor de 25 MiB.');if(queue.length>=maxFiles||queue.reduce((s,x)=>s+x.blob.size,0)+b.size>maxBytes)throw Error('Límite del grupo: 20 capturas o 100 MiB. Guarda antes de continuar.');if(!groupId)groupId=uuid();const kind=queue.length?'Vale':'Ticket';queue.push({blob:b,name,kind,pdf:b.type==='application/pdf'||/\.pdf$/i.test(name),url:URL.createObjectURL(b),id:uuid(),saved:false,attempted:false});selected=queue.length-1;$('file').value='';render();}
 function setDate(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Monterrey',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const o=Object.fromEntries(p.map(x=>[x.type,x.value]));$('date').value=o.year+'-'+o.month+'-'+o.day;}
 $('client').addEventListener('input',()=>{client=null;const id=++seq;clearTimeout(timer);const n=$('client').value.trim();$('client-name').textContent=n?'Buscando cliente…':'Escribe el número de cliente';buttons();if(!/^\d{1,10}$/.test(n)){if(n)$('client-name').textContent='Número inválido';return;}timer=setTimeout(async()=>{try{const c=await(await response(await fetch(api+'?cliente='+encodeURIComponent(n),{cache:'no-store'}))).json();if(id!==seq)return;client=c;$('client-name').textContent=c.name;status('Cliente listo para escanear.');}catch(e){if(id===seq)$('client-name').textContent=e.message;}finally{if(id===seq)buttons();}},350);});
+
+const clientDialog=$('client-dialog'),clientQuery=$('client-query'),clientResults=$('client-results'),clientSearchStatus=$('client-search-status');
+let clientSearchSeq=0,clientSearchTimer=null,clientSearchPage=1,clientSearchAbort=null;
+function resetClientSearch(){
+ clearTimeout(clientSearchTimer);clientSearchAbort?.abort();clientSearchSeq++;clientResults.replaceChildren();$('client-pages').hidden=true;
+}
+function makeClientButton(label,cls,fn){
+ const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.addEventListener('click',fn);return b;
+}
+function clientRow(item){
+ const row=document.createElement('div');row.className='scan-client-result';
+ const info=document.createElement('div');info.className='scan-client-result-info';
+ const name=document.createElement('strong');name.textContent=item.name;
+ const no=document.createElement('input');no.type='text';no.readOnly=true;no.value=String(item.number);no.setAttribute('aria-label','Número del cliente '+item.name);no.addEventListener('focus',()=>no.select());
+ info.append(name,no);
+ const actions=document.createElement('div');actions.className='scan-client-result-actions';
+ actions.append(makeClientButton('Copiar número','outline',async()=>{
+  try{await navigator.clipboard.writeText(no.value);clientSearchStatus.textContent='Número '+no.value+' copiado.';}
+  catch{no.focus();no.select();clientSearchStatus.textContent='Número seleccionado. Presiona Ctrl+C para copiarlo.';}
+ }),makeClientButton('Usar cliente','primary',()=>{
+  if(busy||queue.length)return;
+  $('client').value=no.value;clientDialog.close();$('client').dispatchEvent(new Event('input',{bubbles:true}));$('client').focus();
+ }));
+ row.append(info,actions);return row;
+}
+async function runClientSearch(page=1){
+ resetClientSearch();const query=clientQuery.value.trim();if(!clientDialog.open)return;
+ if(query.length<2){clientSearchStatus.textContent='Escribe al menos dos caracteres.';return;}
+ const id=clientSearchSeq;clientSearchPage=page;clientSearchAbort=new AbortController();clientSearchStatus.textContent='Consultando Polaris…';
+ try{
+  const q=new URLSearchParams({buscarCliente:query,page:String(page)});
+  const data=await(await response(await fetch(api+'?'+q,{cache:'no-store',signal:clientSearchAbort.signal}))).json();
+  if(id!==clientSearchSeq||!clientDialog.open)return;
+  for(const item of data.clients)clientResults.append(clientRow(item));
+  clientSearchStatus.textContent=data.total?data.total+' clientes encontrados.':'No se encontraron clientes.';
+  $('client-pages').hidden=!data.total||(!data.more&&page===1);$('client-prev').disabled=page===1;$('client-next').disabled=!data.more;$('client-page').textContent='Página '+page+' de '+Math.ceil(data.total/30);
+ }catch(e){if(id===clientSearchSeq&&e.name!=='AbortError')clientSearchStatus.textContent=e.message;}
+}
+$('find-client').addEventListener('click',()=>{
+ if(busy||queue.length)return;
+ resetClientSearch();clientQuery.value='';clientSearchPage=1;clientSearchStatus.textContent='Escribe al menos dos caracteres.';clientDialog.showModal();clientQuery.focus();
+});
+$('client-close').addEventListener('click',()=>clientDialog.close());
+clientDialog.addEventListener('close',resetClientSearch);
+clientQuery.addEventListener('input',()=>{resetClientSearch();clientSearchStatus.textContent=clientQuery.value.trim().length<2?'Escribe al menos dos caracteres.':'Buscando…';clientSearchTimer=setTimeout(()=>runClientSearch(1),300);});
+$('client-prev').addEventListener('click',()=>{if(clientSearchPage>1)runClientSearch(clientSearchPage-1);});
+$('client-next').addEventListener('click',()=>runClientSearch(clientSearchPage+1));
+
 async function local(path,method='GET'){try{return await response(await fetch(agent+path,{method,headers:{'X-ARY-Scanner':'1'},cache:'no-store',signal:AbortSignal.timeout(path==='/status'?15000:150000)}));}catch(e){if(e instanceof TypeError)throw Error('No se puede conectar al agente Canon. Si estaba configurado con HTTP, usa Instalar o reparar agente para HTTPS. Permite acceso local en el navegador si se solicita.');throw e;}}
 async function checkDevice(){if(document.getElementById('scanner-captura').hidden||busy||checking)return;checking=true;buttons();try{$('device-status').textContent='Detectando Canon…';const d=await(await local('/status')).json();if(!d.name)throw Error('El agente no confirmó el Canon.');connected=true;if(d.installed===true)rememberSetup();$('device-status').textContent=d.name+' · conectado';}catch(e){connected=false;if(e.installed)rememberSetup();$('device-status').textContent=e.message;}finally{$('device-panel').dataset.connected=String(connected);$('connect').hidden=connected;installActions();checking=false;buttons();}}
 $('check').addEventListener('click',checkDevice);

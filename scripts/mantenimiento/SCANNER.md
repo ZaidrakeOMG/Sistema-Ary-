@@ -64,3 +64,6 @@ Se delimitan los alias de las columnas, particularmente [file] (FILE es palabra 
 
 ## Estación obligatoria (0.2.67)
 Seleccionar ARY I a VI o APCHE antes de escanear/importar. La clave elegida se guarda en Estacion y se mantiene en todo el grupo, independientemente del OCR; si se detecta discrepancia queda aviso. El catálogo se enriquece con NoES y Estacion consultados en los servidores Polaris ya configurados en Inventarios mediante endpoint ligero de solo lectura. Si una estación no responde o su identificación es ambigua, se conserva la clave manual sin inventar NoES. La consulta de ventas opcional utiliza NoES confirmado cuando esté disponible. Sin nueva tabla, sin cambiar Polaris ni agente Canon. Reiniciar también el servicio integrado de inventarios para habilitar el catálogo.
+
+## Buscar cliente por nombre (0.2.68)
+Botón Buscar cliente junto al número de cliente abre un diálogo dentro de Escanear. Consulta el catálogo Polaris existente, por palabras del nombre/razón social o número, sin distinguir acentos y con 30 resultados por página. Permite copiar el número o usarlo directamente; al usarlo se ejecuta la validación habitual de cliente por número. Se impide cambiar de cliente una vez iniciada la captura de un grupo. Sin cambios SQL, dependencias o agente Canon.

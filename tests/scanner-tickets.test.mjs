@@ -145,3 +145,19 @@ test('estaciones de Scanner tienen claves romanas, APCHE y NoES confirmado de Po
  assert.match(read('src/lib/scanner.mjs'),/r\.station=station;/);
  assert.match(read('services/inventarios-combustible/server.js'),/SELECT NoES AS no_es, Estacion AS nombre_estacion FROM dbo\.Estaciones/);
 });
+
+test('buscador de clientes Polaris filtra por nombre, número, acentos y palabras en cualquier orden',async()=>{
+ const {filterScannerClients}=await import('../src/lib/scanner.mjs');
+ const catalog=[{NoCliente:401,NombreCompleto:'Servicios Especializados Peñoles'},{NoCliente:354,NombreCompleto:'Carlos Pereyra'},{NoCliente:0,NombreCompleto:'Inválido'}];
+ assert.deepEqual(filterScannerClients(catalog,'penoles servicios').clients,[{number:401,name:'Servicios Especializados Peñoles'}]);
+ assert.equal(filterScannerClients(catalog,'354').clients[0].number,354);
+ assert.equal(filterScannerClients(catalog,'a').total,0);
+ assert.equal(filterScannerClients(catalog,'no existe').total,0);
+ const many=Array.from({length:35},(_,i)=>({NoCliente:i+1,NombreCompleto:'Cliente '+String(i+1).padStart(2,'0')}));
+ assert.equal(filterScannerClients(many,'cliente').clients.length,30);assert.equal(filterScannerClients(many,'cliente').more,true);
+ assert.equal(filterScannerClients(many,'cliente',2).clients.length,5);
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ assert.match(read('src/pages/modulos/scanner-tickets/api/documentos.js'),/searchScannerClients/);
+ assert.match(read('public/ary-scan-capture.js'),/navigator\.clipboard\.writeText/);
+ assert.match(read('public/ary-scan-capture.js'),/clientDialog\.showModal/);
+});
