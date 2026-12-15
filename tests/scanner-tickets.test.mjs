@@ -107,7 +107,7 @@ test('recorte de captura se envía como coordenadas con el archivo original',()=
 
 test('preparación de Scanner se ejecuta automáticamente, valida base y reintenta si falla',async()=>{
  const {ensureScannerSchema,scannerMigrationSQL}=await import('../src/lib/scanner-schema.mjs');
- const columns=['Id','Tipo','Documento','Folio','Cliente','Estacion','FechaVenta','Estado','Importe','RutaImagen','RutaOriginal','Huella','NombreOriginal','Pagina','Extension','TextoOCR','Aviso','UsuarioId','CreadoUtc','ModificadoUtc','ModificadoPor','Historial','NoCliente','GrupoId','CapturaId'];
+ const columns=['Id','Tipo','Documento','Folio','Cliente','Estacion','FechaVenta','Estado','Importe','RutaImagen','RutaOriginal','Huella','NombreOriginal','Pagina','Extension','TextoOCR','Aviso','UsuarioId','CreadoUtc','ModificadoUtc','ModificadoPor','Historial','NoCliente','GrupoId','CapturaId','FechaArchivo'];
  let migrated=false,batches=0;
  const fake={request:()=>({query:async()=>({recordsets:[[{base:'ARY_SISTEMA'}],(migrated?columns:[]).map(name=>({name}))]}),batch:async sql=>{assert.equal(sql,scannerMigrationSQL);batches++;migrated=true;}})};
  await Promise.all([ensureScannerSchema(fake),ensureScannerSchema(fake)]);
@@ -191,4 +191,20 @@ test('permisos de estación limitan captura y preservan acceso histórico hasta 
  assert.doesNotMatch(read('src/pages/modulos/scanner-tickets/index.astro'),/id="scan-kind"/);
  assert.match(read('public/ary-scanner-consultas.js'),/setInterval\(refreshSharedFolders,20000\)/);
  assert.match(read('src/assets/COMUNICAR_ESCANER_ARY.bat'),/6147 600/);
+});
+
+test('nombre comercial de crédito conserva la llave histórica y fecha elegida se valida',async()=>{
+ const {typeLabel,archiveDate}=await import('../src/lib/scanner.mjs');
+ assert.equal(typeLabel('ARY Vales'),'Ary Vales Credito');
+ assert.equal(typeLabel('Flotillas'),'Flotillas');
+ assert.equal(archiveDate(undefined,'2026-12-15'),'2026-12-15');
+ assert.equal(archiveDate('2026-12-10','2026-12-15'),'2026-12-10');
+ assert.throws(()=>archiveDate('2026-02-30'));
+ assert.throws(()=>archiveDate(''));
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ assert.match(read('sql/scanner-tickets.sql'),/ADD FechaArchivo date NULL/);
+ assert.match(read('src/lib/scanner.mjs'),/scanDate:filingDate/);
+ assert.match(read('src/lib/scanner.mjs'),/anchor\.scanDate!==filingDate/);
+ assert.match(read('public/ary-scan-capture.js'),/archiveDate:\$\('date'\)\.value/);
+ assert.match(read('src/pages/modulos/scanner-tickets/index.astro'),/value="ARY Vales">Ary Vales Credito/);
 });

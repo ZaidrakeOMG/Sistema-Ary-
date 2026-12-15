@@ -26,6 +26,9 @@ BEGIN
  CREATE INDEX IX_Scanner_Fecha ON dbo.ScannerDocumentos(FechaVenta DESC,CreadoUtc DESC);
 END;
 
+IF COL_LENGTH('dbo.ScannerDocumentos','FechaArchivo') IS NULL
+ ALTER TABLE dbo.ScannerDocumentos ADD FechaArchivo date NULL;
+
 IF COL_LENGTH('dbo.ScannerDocumentos','NoCliente') IS NULL
  ALTER TABLE dbo.ScannerDocumentos ADD NoCliente int NULL;
 

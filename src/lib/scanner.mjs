@@ -12,9 +12,12 @@ import {polarisConfig} from './flotillas.mjs';
 import {scannerStations,scannerStationCatalog,stationKey,matchesStation,allowedScannerStations} from './scanner-stations.mjs';
 const exec=promisify(execFile), toolEnv=()=>Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|SYSTEMDRIVE|TEMP|TMP|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|PROGRAMFILES|PROGRAMDATA|TESSDATA_PREFIX|LANG|LC_ALL)$/i.test(k))), max=25*1024*1024, hash=b=>createHash('sha256').update(b).digest('hex');
 export const types=['ARY Vales','Vales prepagados','Flotillas'];
+// Keep the original database/storage key for existing documents and duplicate detection.
+export const typeLabel=type=>type==='ARY Vales'?'Ary Vales Credito':type;
 const clean=(v,n=150)=>String(v??'').trim().slice(0,n);
 export const error=(status,message)=>Object.assign(Error(message),{status});
 export function validDate(v){return /^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;}
+export function archiveDate(value,fallback=scanDay()){const d=String(value??fallback).trim();if(!validDate(d)||d.slice(0,4)==='0000')throw error(400,'Selecciona una fecha de archivo válida.');return d;}
 export function fields(q){const type=clean(q.type),kind=clean(q.kind),date=clean(q.date);if(!types.includes(type)||!['Ticket','Vale'].includes(kind))throw error(400,'Tipo de documento inválido.');if(date&&!validDate(date))throw error(400,'Fecha inválida.');return {type,kind,date,folio:clean(q.folio,100),client:clean(q.client),station:clean(q.station,100)};}
 const within=(a,b)=>{const r=path.relative(a,b);return r===''||(!r.startsWith('..'+path.sep)&&r!=='..'&&!path.isAbsolute(r));};
 function root(){const cwd=process.cwd(),r=path.resolve(process.env.ARY_SCANNER_DIR||path.join(cwd,'data','scanner'));if(within(r,cwd)||['public','dist','src','legacy','services','.git'].some(p=>within(path.join(cwd,p),r)))throw error(503,'Configura una carpeta privada para Scanner.');return r;}
@@ -34,7 +37,7 @@ async function pool(){
   throw error(503,'No se pudo preparar ScannerDocumentos en ARY_SISTEMA. Revisa conexión y permisos CREATE TABLE/ALTER del usuario SQL. Los escaneos pendientes se conservan.');
  }
 }
-const columns="CONVERT(varchar(36),Id) AS [id],Tipo AS [type],Documento AS [kind],Folio AS [folio],Cliente AS [client],NoCliente AS [clientNo],CONVERT(varchar(36),GrupoId) AS [groupId],CONVERT(varchar(36),CapturaId) AS [captureId],Estacion AS [station],CONVERT(varchar(10),FechaVenta,23) AS [date],Estado AS [status],Importe AS [amount],RutaImagen AS [file],RutaOriginal AS [original],Huella AS [sha],NombreOriginal AS [name],Pagina AS [page],Extension AS [ext],TextoOCR AS [ocr],Aviso AS [warning],UsuarioId AS [userId],CreadoUtc AS [createdAt],ModificadoUtc AS [updatedAt],ModificadoPor AS [updatedBy],Historial AS [history]";
+const columns="CONVERT(varchar(36),Id) AS [id],Tipo AS [type],Documento AS [kind],Folio AS [folio],Cliente AS [client],NoCliente AS [clientNo],CONVERT(varchar(36),GrupoId) AS [groupId],CONVERT(varchar(36),CapturaId) AS [captureId],Estacion AS [station],CONVERT(varchar(10),FechaVenta,23) AS [date],Estado AS [status],Importe AS [amount],RutaImagen AS [file],RutaOriginal AS [original],Huella AS [sha],NombreOriginal AS [name],Pagina AS [page],Extension AS [ext],TextoOCR AS [ocr],Aviso AS [warning],UsuarioId AS [userId],CONVERT(varchar(10),FechaArchivo,23) AS [archiveDate],CreadoUtc AS [createdAt],ModificadoUtc AS [updatedAt],ModificadoPor AS [updatedBy],Historial AS [history]";
 
 export function scannerStageError(stage,e){
  if(e?.status)return e;
@@ -56,7 +59,7 @@ export async function diagnoseScanner(){
  return {base:'ARY_SISTEMA',tabla:'dbo.ScannerDocumentos',consulta:'OK',lectura:'OK',insercion:'Permiso confirmado',almacenamiento:'Escritura y lectura OK'};
 }
 
-function hydrate(r){if(!r)return null;return {...r,date:r.date||'',scanDate:scanDay(new Date(r.createdAt)),history:JSON.parse(r.history||'[]')};}
+function hydrate(r){if(!r)return null;return {...r,date:r.date||'',scanDate:r.archiveDate||scanDay(new Date(r.createdAt)),history:JSON.parse(r.history||'[]')};}
 const visible=({file,original,sha,...r})=>r;
 export async function list(){const p=await pool(),r=await p.request().query('SELECT TOP (2000) '+columns+' FROM dbo.ScannerDocumentos ORDER BY CreadoUtc DESC,Id DESC');return r.recordset.map(hydrate).map(visible);}
 const uuid=v=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
@@ -78,7 +81,7 @@ export function groupedImagePath(r,anchor){
 
 async function read(p,id){if(!uuid(id))throw error(404,'Documento no encontrado.');const q=await p.request().input('id',sql.UniqueIdentifier,id).query('SELECT '+columns+' FROM dbo.ScannerDocumentos WHERE Id=@id');const r=hydrate(q.recordset[0]);if(!r)throw error(404,'Documento no encontrado.');return r;}
 function bind(req,r){return req.input('id',sql.UniqueIdentifier,r.id).input('type',sql.NVarChar(30),r.type).input('kind',sql.NVarChar(10),r.kind).input('folio',sql.NVarChar(100),r.folio).input('client',sql.NVarChar(150),r.client).input('station',sql.NVarChar(100),r.station).input('date',sql.Date,r.date?new Date(r.date+'T00:00:00Z'):null).input('status',sql.NVarChar(15),r.status).input('amount',sql.Decimal(18,2),r.amount).input('file',sql.NVarChar(600),r.file).input('warning',sql.NVarChar(400),r.warning);}
-async function insert(p,r){await bind(p.request(),r).input('original',sql.NVarChar(600),r.original).input('sha',sql.Char(64),r.sha).input('name',sql.NVarChar(180),r.name).input('page',sql.Int,r.page).input('ext',sql.VarChar(3),r.ext).input('ocr',sql.NVarChar(sql.MAX),r.ocr).input('user',sql.Int,r.userId).input('clientNo',sql.Int,r.clientNo??null).input('group',sql.UniqueIdentifier,r.groupId).input('capture',sql.UniqueIdentifier,r.captureId).query('INSERT dbo.ScannerDocumentos(Id,Tipo,Documento,Folio,Cliente,NoCliente,GrupoId,CapturaId,Estacion,FechaVenta,Estado,Importe,RutaImagen,RutaOriginal,Huella,NombreOriginal,Pagina,Extension,TextoOCR,Aviso,UsuarioId) VALUES(@id,@type,@kind,@folio,@client,@clientNo,@group,@capture,@station,@date,@status,@amount,@file,@original,@sha,@name,@page,@ext,@ocr,@warning,@user)');}
+async function insert(p,r){await bind(p.request(),r).input('original',sql.NVarChar(600),r.original).input('sha',sql.Char(64),r.sha).input('name',sql.NVarChar(180),r.name).input('page',sql.Int,r.page).input('ext',sql.VarChar(3),r.ext).input('ocr',sql.NVarChar(sql.MAX),r.ocr).input('user',sql.Int,r.userId).input('clientNo',sql.Int,r.clientNo??null).input('group',sql.UniqueIdentifier,r.groupId).input('capture',sql.UniqueIdentifier,r.captureId).input('archiveDate',sql.Date,new Date(r.scanDate+'T00:00:00Z')).query('INSERT dbo.ScannerDocumentos(Id,Tipo,Documento,Folio,Cliente,NoCliente,GrupoId,CapturaId,Estacion,FechaVenta,Estado,Importe,RutaImagen,RutaOriginal,Huella,NombreOriginal,Pagina,Extension,TextoOCR,Aviso,UsuarioId,FechaArchivo) VALUES(@id,@type,@kind,@folio,@client,@clientNo,@group,@capture,@station,@date,@status,@amount,@file,@original,@sha,@name,@page,@ext,@ocr,@warning,@user,@archiveDate)');}
 async function recognize(f){try{const r=await exec(process.env.ARY_TESSERACT_PATH||'tesseract',[f,'stdout','-l','spa','--psm','6'],{timeout:60000,maxBuffer:1024*1024,windowsHide:true,env:toolEnv()});return {ocr:r.stdout.slice(0,12000),ocrWarning:''};}catch{return {ocr:'',ocrWarning:'OCR no disponible o ilegible. '};}}
 let polaris;
 
@@ -176,6 +179,8 @@ export async function upload(req,q,user){return exclusive(async()=>{
  const selectedStation=(await scannerStationCatalog()).stations.find(s=>s.key===station);
  const groupRows=await scannerStage('consulta del grupo en SQL',async()=> (await p.request().input('group',sql.UniqueIdentifier,ids.groupId).query('SELECT '+columns+' FROM dbo.ScannerDocumentos WHERE GrupoId=@group ORDER BY Pagina,CreadoUtc')).recordset.map(hydrate));
  let anchor=checkGroup(groupRows,input,client,user,ids);
+ const filingDate=archiveDate(q.archiveDate,anchor?.scanDate||scanDay());
+ if(anchor&&anchor.scanDate!==filingDate)throw error(409,'La fecha del grupo debe coincidir con la del ticket.');
  const b=await body(req),ext=b.subarray(0,5).toString()==='%PDF-'?'pdf':b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png':b[0]===255&&b[1]===216&&b[2]===255?'jpg':'';
  if(!ext)throw error(400,'Solo PDF, PNG o JPG.');
  const crop=parseScanCrop(q.crop);if(crop&&ext==='pdf')throw error(400,'El recorte se aplica a imágenes, no a PDF.');
@@ -199,7 +204,7 @@ export async function upload(req,q,user){return exclusive(async()=>{
  }
  for(const {f,i,sha} of prepared){const bytes=await croppedScan(await fs.readFile(f),crop);
  const ocrFile=crop?path.join(work,'recorte-'+i+'.png'):f;if(crop)await fs.writeFile(ocrFile,bytes);
- const text=await recognize(ocrFile),r={...input,...text,...ids,id:randomUUID(),sha,ext:ext==='pdf'||crop?'png':ext,original,name:clean(q.name,180),page:i+1,userId:user.id,clientNo:client.number,scanDate:scanDay()};r.station=station;const detected=detectStation(text.ocr);if(detected&&((stationKey(detected)&&stationKey(detected)!==station)||(selectedStation.noEs!=null&&/^\d+$/.test(detected)&&Number(detected)!==selectedStation.noEs)))r.ocrWarning=(r.ocrWarning||'')+'Estación OCR distinta a la seleccionada; revisar. ';if(!r.folio)r.folio=text.ocr.match(/\bfolio\s*[:#.-]?\s*(\d{2,20})\b/i)?.[1]||'';await validate(r,selectedStation);r.file=groupedImagePath(r,anchor);
+ const text=await recognize(ocrFile),r={...input,...text,...ids,id:randomUUID(),sha,ext:ext==='pdf'||crop?'png':ext,original,name:clean(q.name,180),page:i+1,userId:user.id,clientNo:client.number,scanDate:filingDate};r.station=station;const detected=detectStation(text.ocr);if(detected&&((stationKey(detected)&&stationKey(detected)!==station)||(selectedStation.noEs!=null&&/^\d+$/.test(detected)&&Number(detected)!==selectedStation.noEs)))r.ocrWarning=(r.ocrWarning||'')+'Estación OCR distinta a la seleccionada; revisar. ';if(!r.folio)r.folio=text.ocr.match(/\bfolio\s*[:#.-]?\s*(\d{2,20})\b/i)?.[1]||'';await validate(r,selectedStation);r.file=groupedImagePath(r,anchor);
  if(!added)await scannerStage('guardar archivo original',()=>put(original,b));await scannerStage('guardar imagen del comprobante',()=>put(r.file,bytes));await scannerStage('insertar registro en SQL',()=>insert(p,r));if(!anchor)anchor=r;added++;}
  return {added,duplicates};
  }finally{await fs.rm(work,{recursive:true,force:true}).catch(()=>{});}
@@ -212,8 +217,8 @@ export async function download(id,original){const r=await read(await pool(),id);
 
 
 // Consultas paginadas: no se exponen rutas del disco ni se cargan las imágenes en el listado.
-const browseColumns="CONVERT(varchar(36),Id) AS [id],Tipo AS [type],Documento AS [kind],Folio AS [folio],Cliente AS [client],NoCliente AS [clientNo],CONVERT(varchar(36),GrupoId) AS [groupId],Estacion AS [station],CONVERT(varchar(10),FechaVenta,23) AS [date],Estado AS [status],Importe AS [amount],NombreOriginal AS [name],Pagina AS [page],UsuarioId AS [userId],CreadoUtc AS [createdAt]";
-function browseRow(r){return {...r,date:r.date||'',scanDate:scanDay(new Date(r.createdAt))};}
+const browseColumns="CONVERT(varchar(36),Id) AS [id],Tipo AS [type],Documento AS [kind],Folio AS [folio],Cliente AS [client],NoCliente AS [clientNo],CONVERT(varchar(36),GrupoId) AS [groupId],Estacion AS [station],CONVERT(varchar(10),FechaVenta,23) AS [date],Estado AS [status],Importe AS [amount],NombreOriginal AS [name],Pagina AS [page],UsuarioId AS [userId],CONVERT(varchar(10),FechaArchivo,23) AS [archiveDate],CreadoUtc AS [createdAt]";
+function browseRow(r){return {...r,date:r.date||'',scanDate:r.archiveDate||scanDay(new Date(r.createdAt))};}
 export function pageNumber(v){const s=String(v??'1');if(!/^\d{1,6}$/.test(s)||Number(s)<1||Number(s)>100000)throw error(400,'Página inválida.');return Number(s);}
 export function logFilters(q){
  const type=clean(q.type,30),state=clean(q.state,15),from=clean(q.from,10),to=clean(q.to,10);
@@ -227,9 +232,10 @@ export async function queryLog(q){
  if(f.state){req.input('state',sql.NVarChar(15),f.state);where.push('Estado=@state');}
  if(f.station){req.input('station',sql.NVarChar(100),f.station);where.push('CHARINDEX(@station,Estacion)>0');}
  if(f.search){req.input('search',sql.NVarChar(150),f.search);where.push('(CHARINDEX(@search,Cliente)>0 OR CHARINDEX(@search,Folio)>0 OR CHARINDEX(@search,CONVERT(nvarchar(12),NoCliente))>0)');}
- // La fecha de digitalización se registra en UTC; Monterrey usa UTC-06 para las capturas de este sistema.
- if(f.from){req.input('from',sql.DateTime2,new Date(f.from+'T00:00:00-06:00'));where.push('CreadoUtc>=@from');}
- if(f.to){req.input('to',sql.DateTime2,new Date(f.to+'T00:00:00-06:00'));where.push('CreadoUtc<DATEADD(day,1,@to)');}
+ // Filter by the selected archive date; old documents retain their original local scan day.
+ const dateExpr='COALESCE(FechaArchivo,CONVERT(date,DATEADD(hour,-6,CreadoUtc)))';
+ if(f.from){req.input('from',sql.Date,new Date(f.from+'T00:00:00Z'));where.push(dateExpr+'>=@from');}
+ if(f.to){req.input('to',sql.Date,new Date(f.to+'T00:00:00Z'));where.push(dateExpr+'<=@to');}
  req.input('offset',sql.Int,(f.page-1)*50);
  const clause=where.length?' WHERE '+where.join(' AND '):'';
  const result=await req.query('SELECT COUNT_BIG(*) AS total FROM dbo.ScannerDocumentos'+clause+'; SELECT '+browseColumns+' FROM dbo.ScannerDocumentos'+clause+' ORDER BY CreadoUtc DESC,Id DESC OFFSET @offset ROWS FETCH NEXT 50 ROWS ONLY;');
@@ -319,14 +325,14 @@ export function folderPath(raw){
 }
 // La estación y la fecha del ticket ancla mantienen unidos todos los vales del mismo grupo.
 // La llave del cliente usa NoCliente, no el nombre, para tolerar cambios de razón social.
-const folderCTE="WITH F AS (SELECT d.Id,d.Tipo,d.Documento,d.Folio,d.Cliente,d.NoCliente,d.GrupoId,d.Estacion,d.CreadoUtc,d.Pagina,d.NombreOriginal, d.Tipo AS k0, CASE WHEN d.NoCliente IS NULL THEN N'N:'+COALESCE(NULLIF(d.Cliente,N''),N'Sin identificar') ELSE N'I:'+CONVERT(nvarchar(12),d.NoCliente) END AS k1, CASE WHEN d.NoCliente IS NULL THEN COALESCE(NULLIF(d.Cliente,N''),N'Sin identificar') ELSE CONVERT(nvarchar(12),d.NoCliente)+N' · '+d.Cliente END AS l1, COALESCE(NULLIF(CASE WHEN t.Id IS NOT NULL THEN t.Estacion ELSE d.Estacion END,N''),N'Sin estación') AS k2, CONVERT(varchar(10),DATEADD(hour,-6,COALESCE(t.CreadoUtc,d.CreadoUtc)),23) AS k3, CASE WHEN d.GrupoId IS NOT NULL THEN N'G:'+CONVERT(nvarchar(36),d.GrupoId) WHEN NULLIF(d.Folio,N'') IS NOT NULL THEN N'L:'+d.Folio ELSE N'D:'+CONVERT(nvarchar(36),d.Id) END AS k4, CASE WHEN d.GrupoId IS NOT NULL THEN N'Ticket '+COALESCE(NULLIF(t.Folio,N''),N'pendiente')+N' · '+LEFT(CONVERT(nvarchar(36),d.GrupoId),8) ELSE COALESCE(NULLIF(d.Folio,N''),N'Sin folio') END AS l4 FROM dbo.ScannerDocumentos d OUTER APPLY (SELECT TOP 1 a.Id,a.Estacion,a.CreadoUtc,a.Folio FROM dbo.ScannerDocumentos a WHERE d.GrupoId IS NOT NULL AND a.GrupoId=d.GrupoId AND a.Documento=N'Ticket' ORDER BY a.Pagina,a.CreadoUtc,a.Id) t)";
+const folderCTE="WITH F AS (SELECT d.Id,d.Tipo,d.Documento,d.Folio,d.Cliente,d.NoCliente,d.GrupoId,d.Estacion,d.CreadoUtc,d.Pagina,d.NombreOriginal, d.Tipo AS k0, CASE WHEN d.NoCliente IS NULL THEN N'N:'+COALESCE(NULLIF(d.Cliente,N''),N'Sin identificar') ELSE N'I:'+CONVERT(nvarchar(12),d.NoCliente) END AS k1, CASE WHEN d.NoCliente IS NULL THEN COALESCE(NULLIF(d.Cliente,N''),N'Sin identificar') ELSE CONVERT(nvarchar(12),d.NoCliente)+N' · '+d.Cliente END AS l1, COALESCE(NULLIF(CASE WHEN t.Id IS NOT NULL THEN t.Estacion ELSE d.Estacion END,N''),N'Sin estación') AS k2, CONVERT(varchar(10),CASE WHEN t.Id IS NOT NULL THEN COALESCE(t.FechaArchivo,CONVERT(date,DATEADD(hour,-6,t.CreadoUtc))) ELSE COALESCE(d.FechaArchivo,CONVERT(date,DATEADD(hour,-6,d.CreadoUtc))) END,23) AS k3, CASE WHEN d.GrupoId IS NOT NULL THEN N'G:'+CONVERT(nvarchar(36),d.GrupoId) WHEN NULLIF(d.Folio,N'') IS NOT NULL THEN N'L:'+d.Folio ELSE N'D:'+CONVERT(nvarchar(36),d.Id) END AS k4, CASE WHEN d.GrupoId IS NOT NULL THEN N'Ticket '+COALESCE(NULLIF(t.Folio,N''),N'pendiente')+N' · '+LEFT(CONVERT(nvarchar(36),d.GrupoId),8) ELSE COALESCE(NULLIF(d.Folio,N''),N'Sin folio') END AS l4 FROM dbo.ScannerDocumentos d OUTER APPLY (SELECT TOP 1 a.Id,a.Estacion,a.CreadoUtc,a.Folio,a.FechaArchivo FROM dbo.ScannerDocumentos a WHERE d.GrupoId IS NOT NULL AND a.GrupoId=d.GrupoId AND a.Documento=N'Ticket' ORDER BY a.Pagina,a.CreadoUtc,a.Id) t)";
 export async function browseFolders(raw,pageRaw,searchRaw){
  const parts=folderPath(raw),page=pageNumber(pageRaw),search=clean(searchRaw,150);
  if(!parts.length){
   const warnings=[];let counts=new Map(),catalog=[];
   try{const p=await pool(),r=await p.request().query('SELECT Tipo AS [key], COUNT_BIG(*) AS [count] FROM dbo.ScannerDocumentos GROUP BY Tipo');counts=new Map(r.recordset.map(x=>[x.key,Number(x.count)]));}
   catch(e){console.error('Scanner conteo categorías:',e.code||e.name,e.message);warnings.push('No se pudo consultar el conteo de documentos.');}
-  const result=folderPage(types.map(type=>({key:type,label:type,count:warnings.length?null:counts.get(type)||0})),page,search);
+  const result=folderPage(types.map(type=>({key:type,label:typeLabel(type),count:warnings.length?null:counts.get(type)||0})),page,search);
   try{catalog=await clientCatalog();const warning=await syncWarning(catalog);if(warning)warnings.push(warning);result.clientTotal=mergeClientFolders(catalog,[]).length;}
   catch(e){warnings.push('Polaris no disponible; se pueden consultar los comprobantes guardados en SQL.');}
   result.warning=warnings.join(' ');return result;
