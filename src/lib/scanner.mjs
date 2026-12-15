@@ -226,8 +226,16 @@ export function logFilters(q){
  if(from&&!validDate(from)||to&&!validDate(to)||from&&to&&from>to)throw error(400,'Rango de fechas inválido.');
  return {type,state,from,to,search:clean(q.search,150),station:clean(q.station,100),page:pageNumber(q.page)};
 }
+// Only fixed, server-owned column expressions may enter ORDER BY.
+const logSortColumns=Object.freeze({scanDate:'[sortDate]',createdAt:'[createdAt]',type:'[type]',kind:'[kind]',folio:'[folio]',clientNo:'[clientNo]',client:'[client]',station:'[station]',date:'[date]',amount:'[amount]',status:'[status]',userId:'[userId]'});
+export function logSort(q={}){
+ const key=String(q.sort||'scanDate'),direction=String(q.dir||'desc').toLowerCase();
+ if(!Object.hasOwn(logSortColumns,key)||!['asc','desc'].includes(direction))throw error(400,'Orden de bitácora inválido.');
+ return {key,direction,order:logSortColumns[key]+' '+direction.toUpperCase()+',[createdAt] DESC,[id] DESC',grouped:q.grouped!=='0'};
+}
+
 export async function queryLog(q){
- const f=logFilters(q),p=await pool(),req=p.request(),where=[];
+ const f=logFilters(q),sort=logSort(q),p=await pool(),req=p.request(),where=[];
  if(f.type){req.input('type',sql.NVarChar(30),f.type);where.push('Tipo=@type');}
  if(f.state){req.input('state',sql.NVarChar(15),f.state);where.push('Estado=@state');}
  if(f.station){req.input('station',sql.NVarChar(100),f.station);where.push('CHARINDEX(@station,Estacion)>0');}
@@ -238,8 +246,26 @@ export async function queryLog(q){
  if(f.to){req.input('to',sql.Date,new Date(f.to+'T00:00:00Z'));where.push(dateExpr+'<=@to');}
  req.input('offset',sql.Int,(f.page-1)*50);
  const clause=where.length?' WHERE '+where.join(' AND '):'';
- const result=await req.query('SELECT COUNT_BIG(*) AS total FROM dbo.ScannerDocumentos'+clause+'; SELECT '+browseColumns+' FROM dbo.ScannerDocumentos'+clause+' ORDER BY CreadoUtc DESC,Id DESC OFFSET @offset ROWS FETCH NEXT 50 ROWS ONLY;');
- return {total:Number(result.recordsets[0][0].total),page:f.page,pageSize:50,records:result.recordsets[1].map(browseRow)};
+ // Pagination is over complete captured groups, never over arbitrary slices of their members.
+ // Legacy rows without GrupoId remain independent; matching customer names alone do not link tickets.
+ const groupKey="CASE WHEN GrupoId IS NULL THEN 'D:'+CONVERT(varchar(36),Id) ELSE 'G:'+CONVERT(varchar(36),GrupoId) END";
+ let statement;
+ if(sort.grouped){
+  const matched='WITH Matched AS (SELECT DISTINCT '+groupKey+' AS [groupKey] FROM dbo.ScannerDocumentos'+clause+')';
+  const partition='PARTITION BY '+groupKey;
+  statement=matched+' SELECT COUNT_BIG(*) AS [total] FROM Matched; '
+   +matched+', Ranked AS (SELECT '+browseColumns+','+dateExpr+' AS [sortDate],'
+   +'COUNT_BIG(*) OVER ('+partition+') AS [documentCount],'
+   +"SUM(CASE WHEN Documento=N'Vale' THEN 1 ELSE 0 END) OVER ("+partition+") AS [valeCount],"
+   +"ROW_NUMBER() OVER ("+partition+" ORDER BY CASE WHEN Documento=N'Ticket' THEN 0 ELSE 1 END,CreadoUtc,Pagina,Id) AS [groupRank] "
+   +'FROM dbo.ScannerDocumentos WHERE '+groupKey+' IN (SELECT [groupKey] FROM Matched)) '
+   +'SELECT * FROM Ranked WHERE [groupRank]=1 ORDER BY '+sort.order+' OFFSET @offset ROWS FETCH NEXT 50 ROWS ONLY;';
+ }else{
+  statement='SELECT COUNT_BIG(*) AS [total] FROM dbo.ScannerDocumentos'+clause+'; '
+   +'SELECT '+browseColumns+','+dateExpr+' AS [sortDate] FROM dbo.ScannerDocumentos'+clause+' ORDER BY '+sort.order+' OFFSET @offset ROWS FETCH NEXT 50 ROWS ONLY;';
+ }
+ const result=await req.query(statement);
+ return {total:Number(result.recordsets[0][0].total),page:f.page,pageSize:50,grouped:sort.grouped,records:result.recordsets[1].map(r=>({...browseRow(r),documentCount:Number(r.documentCount||1),valeCount:Number(r.valeCount||0)}))};
 }
 
 let clientCatalogCache=null,clientCatalogPending=null;

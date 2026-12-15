@@ -28,8 +28,70 @@ if(folderEnabled){
 }
 const money=v=>v==null?'—':new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(v);
 function fmtDate(v){if(!v)return '—';const date=new Date(v);return Number.isNaN(+date)?String(v):new Intl.DateTimeFormat('es-MX',{timeZone:'America/Monterrey',dateStyle:'short',timeStyle:'short'}).format(date);}
-async function loadLog(){if(!logVisible())return;const seq=++logSeq;$('log-status').textContent='Consultando SQL Server…';$('log-rows').replaceChildren();$('log-prev').disabled=$('log-next').disabled=true;try{const params=Object.fromEntries(new FormData($('log-form')));params.page=logPage;const d=await(await request('bitacora',params)).json();if(seq!==logSeq)return;const pages=Math.max(1,Math.ceil(d.total/d.pageSize));if(logPage>pages){logPage=pages;return loadLog();}for(const r of d.records){const tr=node('tr');for(const x of [r.scanDate||'—',fmtDate(r.createdAt),r.type==='ARY Vales'?'Ary Vales Credito':r.type,r.kind,r.folio||'—',r.clientNo??'—',r.client||'—',r.station||'—',r.date||'—',money(r.amount)])tr.append(node('td',String(x)));tr.append(node('td',r.status,r.status==='Validado'?'sc-good':'sc-warn'),node('td','#'+r.userId));const td=node('td');td.append(btn('Ver',()=>openDoc('bitacora',r)));tr.append(td);$('log-rows').append(tr);}if(!d.records.length){const tr=node('tr'),td=node('td','Sin registros para esta consulta.');td.colSpan=13;tr.append(td);$('log-rows').append(tr);}$('log-status').textContent=d.total+' registros · Página '+d.page+' de '+pages;$('log-prev').disabled=logPage===1;$('log-next').disabled=logPage>=pages;}catch(e){if(seq===logSeq)$('log-status').textContent=e.message;}}
-if(logEnabled){$('log-form').addEventListener('submit',e=>{e.preventDefault();logPage=1;loadLog();});$('log-form').addEventListener('reset',()=>{logPage=1;setTimeout(loadLog,0);});$('log-prev').addEventListener('click',()=>{if(logPage>1){logPage--;loadLog();}});$('log-next').addEventListener('click',()=>{logPage++;loadLog();});}
+let logSortKey='scanDate',logSortDir='desc';
+const logSortButtons=[...document.querySelectorAll('[data-log-sort]')];
+function updateLogSort(){
+ for(const b of logSortButtons){
+  const current=b.dataset.logSort===logSortKey;
+  b.closest('th').setAttribute('aria-sort',current?(logSortDir==='asc'?'ascending':'descending'):'none');
+  b.querySelector('span').textContent=current?(logSortDir==='asc'?'↑':'↓'):'↕';
+ }
+}
+function makeLogRow(r,child=false){
+ const tr=node('tr');if(child)tr.className='sc-group-child';
+ for(const x of [r.scanDate||'—',fmtDate(r.createdAt),r.type==='ARY Vales'?'Ary Vales Credito':r.type,r.kind,r.folio||'—',r.clientNo??'—',r.client||'—',r.station||'—',r.date||'—',money(r.amount)])tr.append(node('td',String(x)));
+ tr.append(node('td',r.status,r.status==='Validado'?'sc-good':'sc-warn'),node('td','#'+r.userId));
+ const td=node('td');td.append(btn('Ver',()=>openDoc('bitacora',r)));tr.append(td);return tr;
+}
+function makeLogGroup(r,seq){
+ const tr=makeLogRow(r);
+ if(!$('log-grouped').checked||!r.groupId||r.documentCount<=1)return tr;
+ tr.className='sc-group-row';const cell=tr.children[3],wrap=node('div','','sc-group-document');
+ const count=r.documentCount,valeCount=r.valeCount,other=count-valeCount;
+ const summary=(other?other+' '+(other===1?'ticket':'tickets')+' + ':'')+valeCount+' '+(valeCount===1?'vale':'vales');
+ let open=false,children=[],cached=null,loading=null;
+ const toggle=btn('▸ '+summary,async()=>{
+  if(seq!==logSeq)return;
+  open=!open;toggle.setAttribute('aria-expanded',String(open));toggle.textContent=(open?'▾ ':'▸ ')+summary;
+  if(!open){for(const row of children)row.remove();children=[];return;}
+  function show(rows){
+   if(!open||seq!==logSeq||!tr.isConnected)return;
+   for(const row of children)row.remove();children=[];
+   let after=tr;for(const item of rows){const row=makeLogRow(item,true);after.after(row);children.push(row);after=row;}
+  }
+  if(cached){show(cached);return;}
+  const wait=node('tr','','sc-group-loading'),td=node('td','Consultando comprobantes del grupo…');td.colSpan=13;wait.append(td);tr.after(wait);children=[wait];
+  try{
+   if(!loading)loading=(async()=>{const d=await(await request('bitacora',{id:r.id,format:'detalle'})).json();return [d.record,...d.related].filter(x=>x.groupId===r.groupId).sort((a,b)=>Number(a.kind!=='Ticket')-Number(b.kind!=='Ticket')||String(a.createdAt).localeCompare(String(b.createdAt))||a.page-b.page);})();
+   cached=await loading;show(cached);
+  }catch(e){if(open&&seq===logSeq&&wait.isConnected)td.textContent=e.message;loading=null;}
+ },'outline sc-group-toggle');
+ toggle.setAttribute('aria-expanded','false');wrap.append(toggle,node('small',count+' comprobantes'));cell.replaceChildren(wrap);
+ const action=tr.lastElementChild;action.replaceChildren(btn('Ver ticket',()=>openDoc('bitacora',r)));
+ if(r.kind!=='Ticket')action.firstElementChild.textContent='Ver comprobante';
+ return tr;
+}
+async function loadLog(){
+ if(!logVisible())return;
+ const seq=++logSeq;$('log-status').textContent='Consultando SQL Server…';$('log-rows').replaceChildren();$('log-prev').disabled=$('log-next').disabled=true;
+ try{
+  const params=Object.fromEntries(new FormData($('log-form')));Object.assign(params,{page:logPage,sort:logSortKey,dir:logSortDir,grouped:$('log-grouped').checked?'1':'0'});
+  const d=await(await request('bitacora',params)).json();if(seq!==logSeq)return;
+  const pages=Math.max(1,Math.ceil(d.total/d.pageSize));if(logPage>pages){logPage=pages;return loadLog();}
+  for(const r of d.records)$('log-rows').append(makeLogGroup(r,seq));
+  if(!d.records.length){const tr=node('tr'),td=node('td','Sin registros para esta consulta.');td.colSpan=13;tr.append(td);$('log-rows').append(tr);}
+  $('log-status').textContent=d.total+(d.grouped?' grupos o comprobantes individuales':' comprobantes')+' · Página '+d.page+' de '+pages;
+  $('log-prev').disabled=logPage===1;$('log-next').disabled=logPage>=pages;
+ }catch(e){if(seq===logSeq)$('log-status').textContent=e.message;}
+}
+if(logEnabled){
+ for(const b of logSortButtons)b.addEventListener('click',()=>{const key=b.dataset.logSort;logSortDir=key===logSortKey?(logSortDir==='asc'?'desc':'asc'):['scanDate','createdAt','date'].includes(key)?'desc':'asc';logSortKey=key;logPage=1;updateLogSort();loadLog();});
+ $('log-grouped').addEventListener('change',()=>{logPage=1;loadLog();});
+ $('log-form').addEventListener('submit',e=>{e.preventDefault();logPage=1;loadLog();});
+ $('log-form').addEventListener('reset',()=>{logPage=1;setTimeout(loadLog,0);});
+ $('log-prev').addEventListener('click',()=>{if(logPage>1){logPage--;loadLog();}});
+ $('log-next').addEventListener('click',()=>{logPage++;loadLog();});updateLogSort();
+}
 let docZoom=1,docFit=false;
 function resizeDoc(){const img=$('doc-image'),v=$('doc-viewport');if(img.hidden||!img.naturalWidth||!v.clientWidth)return;const w=Math.max(1,v.clientWidth-16),h=Math.max(1,v.clientHeight-16);img.style.width=Math.round((docFit?Math.min(w,h*img.naturalWidth/img.naturalHeight):w)*docZoom)+'px';$('doc-zoom-label').textContent=Math.round(docZoom*100)+'%';}
 $('doc-image').addEventListener('load',resizeDoc);

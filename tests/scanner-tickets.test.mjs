@@ -208,3 +208,18 @@ test('nombre comercial de crédito conserva la llave histórica y fecha elegida 
  assert.match(read('public/ary-scan-capture.js'),/archiveDate:\$\('date'\)\.value/);
  assert.match(read('src/pages/modulos/scanner-tickets/index.astro'),/value="ARY Vales">Ary Vales Credito/);
 });
+
+test('bitácora ordena columnas con lista blanca y pagina grupos completos',async()=>{
+ const {logSort}=await import('../src/lib/scanner.mjs');
+ assert.equal(logSort({}).grouped,true);
+ assert.equal(logSort({sort:'clientNo',dir:'asc',grouped:'0'}).order,'[clientNo] ASC,[createdAt] DESC,[id] DESC');
+ assert.equal(logSort({grouped:'0'}).grouped,false);
+ assert.throws(()=>logSort({sort:'constructor'}));assert.throws(()=>logSort({sort:'Id; DROP TABLE dbo.ScannerDocumentos'}));assert.throws(()=>logSort({dir:'desc;'}));
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const source=read('src/lib/scanner.mjs');
+ assert.match(source,/SELECT DISTINCT '\+groupKey/);
+ assert.match(source,/WHERE \[groupRank\]=1 ORDER BY/);
+ assert.match(source,/WHEN GrupoId IS NULL THEN 'D:'/);
+ assert.match(read('src/components/ScannerConsultas.astro'),/data-log-sort=\{c\.key\}/);
+ assert.match(read('public/ary-scanner-consultas.js'),/x\.groupId===r\.groupId/);
+});
