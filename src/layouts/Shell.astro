@@ -1,9 +1,9 @@
 ---
-import {modules,canUse,isAdmin,canManageUsers,modulePath,moduleById} from '../lib/modules.mjs';
+import {modules,canUse,visibleModules,isAdmin,canManageUsers,modulePath,moduleById} from '../lib/modules.mjs';
 import Icon from '../components/Icon.astro';
 import {iconForModule} from '../lib/icons.mjs';
 const {title='Inicio'}=Astro.props;const user=Astro.locals.user;
-const allowed=modules.filter(m=>canUse(user,m));
+const allowed=visibleModules(user);
 const extras=[{id:'contactos',name:'Contactos y mensajes',group:'Colaboración',description:'Comunicación interna con tu equipo.',href:'/colaboracion',glyph:'chat'},{id:'perfil',name:'Mi perfil',group:'Colaboración',description:'Consulta y configura tu cuenta.',href:'/perfil',glyph:'user'},{id:'pdf',name:'ARY Tools',group:'Colaboración',description:'Herramientas de documentos y PDF.',href:'/pdf',glyph:'tools'},...(canManageUsers(user)?[{id:'admin',name:'Usuarios y permisos',group:'Administración',description:'Administra los accesos autorizados.',href:'/admin',glyph:'audit'}]:[])];
 const catalog=[...allowed.map(m=>({...m,href:modulePath(m.id),glyph:iconForModule(m.id)})),...extras];
 const groupKeys={Formación:"formacion",Operación:"operacion",Control:"control"};const meetingAllowed=canUse(user,moduleById('reuniones'));const chatgptAllowed=canUse(user,moduleById('chatgpt-contabilidad'));

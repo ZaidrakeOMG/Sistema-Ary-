@@ -1,4 +1,4 @@
-import {modulePath,modules,canUse,canManageUsers} from './modules.mjs';
+import {modulePath,modules,canUse,visibleModules,canManageUsers} from './modules.mjs';
 import {iconSvg,iconForModule} from './icons.mjs';
 const rootPattern = /(["'`])\/(?!\/)(?=(?:api(?:[/?]|["'`])|uploads\/|imagenes\/|submit\b|(?:index|abitacora|bitacora|apendientes|pendientesjg|aprobar|ajustes|detalle|reportes|pipas|costos|ayuda)\.html\b|(?:pendientesjg|pendientes|aprobar|ajustes|detalle|bitacora|reportes)(?:[/?]|["'`])|[\w.-]+\.(?:js|css|mp3|png|jpg|ico)\b))/gi;
 export function rewriteSource(s,id){
@@ -19,7 +19,7 @@ export function rewritePayload(value,id){
 }
 export const escapeHtml=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 export function renderModuleBar(m,user){
- const available=modules.filter(x=>canUse(user,x));
+ const available=visibleModules(user);
  const link=x=>'<a href="'+modulePath(x.id)+'"'+(x.id===m.id?' aria-current="page"':'')+' data-ary-preview="'+escapeHtml(x.id)+'" data-preview-title="'+escapeHtml(x.name)+'" data-preview-description="'+escapeHtml(x.description)+'" data-preview-group="'+escapeHtml(x.group)+'"><span class="ary-legacy-glyph">'+iconSvg(iconForModule(x.id))+'</span><span class="ary-legacy-name">'+escapeHtml(x.name)+'</span>'+(x.id==='reuniones'?'<span class="ary-meeting-today" data-meeting-today hidden>Hoy</span>':'')+'</a>';
  const menu=['Formación','Operación','Control'].map(group=>{const items=available.filter(x=>x.group===group);return items.length?'<span class="ary-legacy-group">'+escapeHtml(group)+'</span>'+items.map(link).join(''):'';}).join('')+'<span class="ary-legacy-group">Colaboración</span><a href="/colaboracion"><span class="ary-legacy-glyph">'+iconSvg('chat')+'</span><span class="ary-legacy-name">Contactos y mensajes</span></a>'+available.filter(x=>x.group==='Colaboración').map(link).join('')+'<a href="/pdf"><span class="ary-legacy-glyph">'+iconSvg('tools')+'</span><span class="ary-legacy-name">Herramientas PDF</span></a>'+(canManageUsers(user)?'<span class="ary-legacy-group">Administración</span><a href="/admin"><span class="ary-legacy-glyph">'+iconSvg('audit')+'</span><span class="ary-legacy-name">Usuarios y permisos</span></a>':'');
  const profile='<details class="ary-account-menu" data-account-menu><summary aria-label="Menú de cuenta" title="Mi cuenta"><span class="avatar">'+(user?.foto?'<img class="ary-profile-photo" src="/api/foto/'+Number(user.id)+'" alt="">':escapeHtml(user?.nombre?.slice(0,1)||'A'))+'</span>'+iconSvg('chevron')+'</summary><div class="ary-account-panel"><div class="ary-account-name"><b>'+escapeHtml(user?.nombre||'Mi cuenta')+'</b><small>'+escapeHtml(user?.rol||'')+'</small></div><a href="/perfil">'+iconSvg('user')+'Mi perfil</a><form action="/api/logout" method="post"><button type="submit">'+iconSvg('logout')+'Cerrar sesión</button></form></div></details>';

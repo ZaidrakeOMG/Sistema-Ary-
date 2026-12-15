@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {moduleById,canUse} from '../src/lib/modules.mjs';
-import {fields,imagePath,validDate,clientNumber,scanDay,detectStation,groupIdentity,checkGroup,groupedImagePath} from '../src/lib/scanner.mjs';
+import {moduleById,canUse,canOpenModule,visibleModules} from '../src/lib/modules.mjs';
+import {fields,imagePath,validDate,clientNumber,scanDay,detectStation,groupIdentity,checkGroup,groupedImagePath,folderPath,logFilters,pageNumber} from '../src/lib/scanner.mjs';
 test('scanner permission and classification',()=>{
  const m=moduleById('scanner-tickets');assert.ok(m);assert.equal(canUse({activo:true,apps:[]},m),false);assert.equal(canUse({activo:true,apps:[m.permission]},m),true);
  assert.equal(validDate('2026-02-30'),false);assert.throws(()=>fields({type:'unknown',kind:'Ticket'}));
@@ -25,4 +25,22 @@ test('un ticket y varios vales conservan el grupo aunque tengan otros folios',()
  assert.throws(()=>checkGroup([ticket],input,client,{id:8},ids));
  assert.throws(()=>checkGroup([ticket],input,client,user,{...ids,captureId:'12345678-1234-1234-1234-123456789abe'}));
  assert.equal(groupedImagePath({id:'vale',ext:'png'},ticket),'documentos/cliente/Grupo_abc/vale.png');
+});
+
+test('Scanner tiene una entrada de navegación y tres permisos independientes',()=>{
+ const main=moduleById('scanner-tickets'),folder=moduleById('scanner-carpetas'),log=moduleById('scanner-bitacora');
+ for(const m of [main,folder,log]){const u={activo:true,apps:[m.permission]};assert.equal(canOpenModule(u,main),true);assert.deepEqual(visibleModules(u).map(x=>x.id),['scanner-tickets']);for(const n of [main,folder,log])assert.equal(canUse(u,n),n===m);}
+ assert.equal(canOpenModule({activo:true,apps:[]},main),false);
+});
+test('filtros y navegación de carpetas validados',()=>{
+ assert.deepEqual(folderPath('["ARY Vales","I:401","ARY III"]'),['ARY Vales','I:401','ARY III']);
+ assert.throws(()=>folderPath('["otra"]'));assert.throws(()=>folderPath('{"a":1}'));assert.throws(()=>pageNumber('0'));
+ assert.equal(logFilters({search:'401',page:'2'}).page,2);
+ assert.throws(()=>logFilters({from:'2026-12-16',to:'2026-12-15'}));
+});
+test('endpoints de consulta aplican permisos por separado',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const f=read('src/pages/modulos/scanner-tickets/api/carpetas.js'),b=read('src/pages/modulos/scanner-tickets/api/bitacora.js'),c=read('src/pages/modulos/scanner-tickets/api/documentos.js');
+ assert.match(f,/moduleById\('scanner-carpetas'\)/);assert.doesNotMatch(f,/function POST/);
+ assert.match(b,/moduleById\('scanner-bitacora'\)/);assert.match(c,/moduleById\('scanner-tickets'\)/);
 });

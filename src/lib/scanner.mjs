@@ -143,3 +143,59 @@ export async function edit(id,input,user){return exclusive(async()=>{const p=awa
  await bind(p.request(),r).input('history',sql.NVarChar(sql.MAX),JSON.stringify(history)).input('user',sql.Int,user.id).query('UPDATE dbo.ScannerDocumentos SET Tipo=@type,Documento=@kind,Folio=@folio,Cliente=@client,Estacion=@station,FechaVenta=@date,Estado=@status,Importe=@amount,RutaImagen=@file,Aviso=@warning,Historial=@history,ModificadoPor=@user,ModificadoUtc=SYSUTCDATETIME() WHERE Id=@id');
  if(r.file!==old.file)await fs.unlink(file(old.file)).catch(()=>{});return visible(await read(p,id));});}
 export async function download(id,original){const r=await read(await pool(),id);const bytes=await fs.readFile(file(original?r.original:r.file));return {bytes,type:original?'application/octet-stream':r.ext==='jpg'?'image/jpeg':'image/png',name:r.name||'documento'};}
+
+
+// Consultas paginadas: no se exponen rutas del disco ni se cargan las imágenes en el listado.
+const browseColumns="CONVERT(varchar(36),Id) id,Tipo type,Documento kind,Folio folio,Cliente client,NoCliente clientNo,CONVERT(varchar(36),GrupoId) groupId,Estacion station,CONVERT(varchar(10),FechaVenta,23) date,Estado status,Importe amount,NombreOriginal name,Pagina page,UsuarioId userId,CreadoUtc createdAt";
+function browseRow(r){return {...r,date:r.date||'',scanDate:scanDay(new Date(r.createdAt))};}
+export function pageNumber(v){const s=String(v??'1');if(!/^\d{1,6}$/.test(s)||Number(s)<1||Number(s)>100000)throw error(400,'Página inválida.');return Number(s);}
+export function logFilters(q){
+ const type=clean(q.type,30),state=clean(q.state,15),from=clean(q.from,10),to=clean(q.to,10);
+ if(type&&!types.includes(type)||state&&!['Pendiente','Validado'].includes(state))throw error(400,'Filtro inválido.');
+ if(from&&!validDate(from)||to&&!validDate(to)||from&&to&&from>to)throw error(400,'Rango de fechas inválido.');
+ return {type,state,from,to,search:clean(q.search,150),station:clean(q.station,100),page:pageNumber(q.page)};
+}
+export async function queryLog(q){
+ const f=logFilters(q),p=await pool(),req=p.request(),where=[];
+ if(f.type){req.input('type',sql.NVarChar(30),f.type);where.push('Tipo=@type');}
+ if(f.state){req.input('state',sql.NVarChar(15),f.state);where.push('Estado=@state');}
+ if(f.station){req.input('station',sql.NVarChar(100),f.station);where.push('CHARINDEX(@station,Estacion)>0');}
+ if(f.search){req.input('search',sql.NVarChar(150),f.search);where.push('(CHARINDEX(@search,Cliente)>0 OR CHARINDEX(@search,Folio)>0 OR CHARINDEX(@search,CONVERT(nvarchar(12),NoCliente))>0)');}
+ // La fecha de digitalización se registra en UTC; Monterrey usa UTC-06 para las capturas de este sistema.
+ if(f.from){req.input('from',sql.DateTime2,new Date(f.from+'T00:00:00-06:00'));where.push('CreadoUtc>=@from');}
+ if(f.to){req.input('to',sql.DateTime2,new Date(f.to+'T00:00:00-06:00'));where.push('CreadoUtc<DATEADD(day,1,@to)');}
+ req.input('offset',sql.Int,(f.page-1)*50);
+ const clause=where.length?' WHERE '+where.join(' AND '):'';
+ const result=await req.query('SELECT COUNT_BIG(*) AS total FROM dbo.ScannerDocumentos'+clause+'; SELECT '+browseColumns+' FROM dbo.ScannerDocumentos'+clause+' ORDER BY CreadoUtc DESC,Id DESC OFFSET @offset ROWS FETCH NEXT 50 ROWS ONLY;');
+ return {total:Number(result.recordsets[0][0].total),page:f.page,pageSize:50,records:result.recordsets[1].map(browseRow)};
+}
+export function folderPath(raw){
+ let p;try{p=JSON.parse(raw||'[]');}catch{throw error(400,'Carpeta inválida.');}
+ if(!Array.isArray(p)||p.length>5||p.some(x=>typeof x!=='string'||!x.length||x.length>200))throw error(400,'Carpeta inválida.');
+ if(p.length&&!types.includes(p[0]))throw error(400,'Tipo de carpeta inválido.');
+ return p;
+}
+// La estación y la fecha del ticket ancla mantienen unidos todos los vales del mismo grupo.
+// La llave del cliente usa NoCliente, no el nombre, para tolerar cambios de razón social.
+const folderCTE="WITH F AS (SELECT d.Id,d.Tipo,d.Documento,d.Folio,d.Cliente,d.NoCliente,d.GrupoId,d.Estacion,d.CreadoUtc,d.Pagina,d.NombreOriginal, d.Tipo AS k0, CASE WHEN d.NoCliente IS NULL THEN N'N:'+COALESCE(NULLIF(d.Cliente,N''),N'Sin identificar') ELSE N'I:'+CONVERT(nvarchar(12),d.NoCliente) END AS k1, CASE WHEN d.NoCliente IS NULL THEN COALESCE(NULLIF(d.Cliente,N''),N'Sin identificar') ELSE CONVERT(nvarchar(12),d.NoCliente)+N' · '+d.Cliente END AS l1, COALESCE(NULLIF(CASE WHEN t.Id IS NOT NULL THEN t.Estacion ELSE d.Estacion END,N''),N'Sin estación') AS k2, CONVERT(varchar(10),DATEADD(hour,-6,COALESCE(t.CreadoUtc,d.CreadoUtc)),23) AS k3, CASE WHEN d.GrupoId IS NOT NULL THEN N'G:'+CONVERT(nvarchar(36),d.GrupoId) WHEN NULLIF(d.Folio,N'') IS NOT NULL THEN N'L:'+d.Folio ELSE N'D:'+CONVERT(nvarchar(36),d.Id) END AS k4, CASE WHEN d.GrupoId IS NOT NULL THEN N'Ticket '+COALESCE(NULLIF(t.Folio,N''),N'pendiente')+N' · '+LEFT(CONVERT(nvarchar(36),d.GrupoId),8) ELSE COALESCE(NULLIF(d.Folio,N''),N'Sin folio') END AS l4 FROM dbo.ScannerDocumentos d OUTER APPLY (SELECT TOP 1 a.Id,a.Estacion,a.CreadoUtc,a.Folio FROM dbo.ScannerDocumentos a WHERE d.GrupoId IS NOT NULL AND a.GrupoId=d.GrupoId AND a.Documento=N'Ticket' ORDER BY a.Pagina,a.CreadoUtc,a.Id) t)";
+export async function browseFolders(raw,pageRaw){
+ const parts=folderPath(raw),page=pageNumber(pageRaw),p=await pool(),req=p.request();
+ const where=parts.map((v,i)=>{req.input('k'+i,sql.NVarChar(200),v);return 'k'+i+'=@k'+i;});
+ req.input('offset',sql.Int,(page-1)*60);
+ const clause=where.length?' WHERE '+where.join(' AND '):'';
+ let result;
+ if(parts.length<5){
+  const key='k'+parts.length,label=parts.length===1?'l1':parts.length===4?'l4':key;
+  result=await req.query(folderCTE+' SELECT '+key+' AS [key],MAX('+label+') AS label,COUNT_BIG(*) AS count FROM F'+clause+' GROUP BY '+key+' ORDER BY label,[key] OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY');
+ }else{
+  result=await req.query(folderCTE+" SELECT CONVERT(varchar(36),Id) id,Documento kind,Folio folio,Pagina page,NombreOriginal name FROM F"+clause+" ORDER BY CASE WHEN Documento=N'Ticket' THEN 0 ELSE 1 END,CreadoUtc,Pagina,Id OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY");
+ }
+ return {page,more:result.recordset.length>60,folders:parts.length<5?result.recordset.slice(0,60):[],files:parts.length===5?result.recordset.slice(0,60):[]};
+}
+export async function logDetail(id){
+ const p=await pool(),r=await read(p,id),req=p.request();let where;
+ if(r.groupId){req.input('group',sql.UniqueIdentifier,r.groupId);where='GrupoId=@group';}
+ else if(r.folio&&r.station&&r.client&&r.date){req.input('type',sql.NVarChar(30),r.type).input('folio',sql.NVarChar(100),r.folio).input('station',sql.NVarChar(100),r.station).input('client',sql.NVarChar(150),r.client).input('date',sql.Date,new Date(r.date+'T00:00:00Z'));where='GrupoId IS NULL AND Tipo=@type AND Folio=@folio AND Estacion=@station AND Cliente=@client AND FechaVenta=@date';}
+ const related=where?(await req.query('SELECT TOP (1000) '+browseColumns+' FROM dbo.ScannerDocumentos WHERE '+where+' ORDER BY CreadoUtc,Pagina,Id')).recordset.filter(x=>x.id!==r.id).map(browseRow):[];
+ return {record:visible(r),related};
+}
