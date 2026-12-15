@@ -123,7 +123,16 @@ export async function upload(req,q,user){return exclusive(async()=>{
  try{await exec(gs,['-dSAFER','-dBATCH','-dNOPAUSE','-sDEVICE=pnggray','-r300','-sOutputFile='+path.join(work,'pagina-%03d.png'),source],{timeout:180000,maxBuffer:1024*1024,windowsHide:true,env:toolEnv()});}catch{throw error(422,'No se pudo convertir el PDF con Ghostscript.');}
  pages=(await fs.readdir(work)).filter(n=>/^pagina-\d+\.png$/.test(n)).sort().map(n=>path.join(work,n));if(pages.length!==count)throw error(422,'Conversión PDF incompleta.');}
  let added=0,duplicates=0;
- for(let i=0;i<pages.length;i++){const f=pages[i],info=await fs.stat(f);if(info.size>max)throw error(413,'Imagen generada demasiado grande.');const bytes=await fs.readFile(f),sha=hash(bytes);const d=await p.request().input('type',sql.NVarChar(30),input.type).input('kind',sql.NVarChar(10),input.kind).input('sha',sql.Char(64),sha).query('SELECT TOP 1 CONVERT(varchar(36),GrupoId) groupId,CONVERT(varchar(36),CapturaId) captureId FROM dbo.ScannerDocumentos WHERE Tipo=@type AND Documento=@kind AND Huella=@sha');if(d.recordset.length){const prev=d.recordset[0];if(prev.groupId?.toLowerCase()===ids.groupId&&prev.captureId?.toLowerCase()===ids.captureId){duplicates++;continue;}throw error(409,'Este comprobante ya está registrado en otra captura. No se puede asociar automáticamente.');}
+ // Reject conflicting duplicates before writing any page of this upload.
+ const prepared=[],seen=new Set();
+ for(let i=0;i<pages.length;i++){
+  const f=pages[i],info=await fs.stat(f);if(info.size>max)throw error(413,'Imagen generada demasiado grande.');
+  const sha=hash(await fs.readFile(f));
+  const d=await p.request().input('type',sql.NVarChar(30),input.type).input('kind',sql.NVarChar(10),input.kind).input('sha',sql.Char(64),sha).query('SELECT TOP 1 CONVERT(varchar(36),GrupoId) groupId,CONVERT(varchar(36),CapturaId) captureId FROM dbo.ScannerDocumentos WHERE Tipo=@type AND Documento=@kind AND Huella=@sha');
+  if(d.recordset.length){const prev=d.recordset[0];if(prev.groupId?.toLowerCase()===ids.groupId&&prev.captureId?.toLowerCase()===ids.captureId){duplicates++;continue;}throw error(409,'Este comprobante ya está registrado en otra captura. No se puede asociar automáticamente.');}
+  if(seen.has(sha)){duplicates++;continue;}seen.add(sha);prepared.push({f,i,sha});
+ }
+ for(const {f,i,sha} of prepared){const bytes=await fs.readFile(f);
  const text=await recognize(f),r={...input,...text,...ids,id:randomUUID(),sha,ext:ext==='pdf'?'png':ext,original,name:clean(q.name,180),page:i+1,userId:user.id,clientNo:client.number,scanDate:scanDay()};r.station=detectStation(text.ocr);if(!r.folio)r.folio=text.ocr.match(/\bfolio\s*[:#.-]?\s*(\d{2,20})\b/i)?.[1]||'';await validate(r);r.file=groupedImagePath(r,anchor);
  if(!added)await put(original,b);await put(r.file,bytes);await insert(p,r);if(!anchor)anchor=r;added++;}
  return {added,duplicates};
