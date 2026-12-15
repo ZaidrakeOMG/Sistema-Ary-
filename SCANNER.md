@@ -1,0 +1,2 @@
+# Scanner Tickets y Vales
+Frontend de Sistema ARY. Requiere backend de la rama scanner-tickets-vales de ZaidrakeOMG/ARY-Portal, puerto 4000. Ver su SCANNER.md para instalación, configuración de OCR, PDF y consulta de Polaris. En Administrar, autorizar Scanner Tickets y Vales al personal correspondiente. Escanear en IJ Scan Utility y seleccionar los archivos desde el nuevo módulo. No hay acceso directo TWAIN todavía.
