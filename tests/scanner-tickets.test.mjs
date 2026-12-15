@@ -46,3 +46,5 @@ test('endpoints de consulta aplican permisos por separado',()=>{
 });
 
 test('instalador Canon integrado exige permiso de captura',()=>{const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');const endpoint=read('src/pages/modulos/scanner-tickets/api/instalador.js');assert.match(endpoint,/moduleById\('scanner-tickets'\)/);assert.match(endpoint,/Content-Disposition/);const bat=read('src/assets/COMUNICAR_ESCANER_ARY.bat');assert.match(bat,/http:\/\/sistemaary:28080/);assert.match(bat,/New-ScheduledTaskPrincipal/);assert.match(bat,/127\.0\.0\.1/);const page=read('src/pages/modulos/scanner-tickets/index.astro');assert.match(page,/api\/instalador/);});
+
+test('el instalador permite iniciar el agente sin descargar otra vez',()=>{const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');const bat=read('src/assets/COMUNICAR_ESCANER_ARY.bat');assert.match(bat,/Register-CanonProtocol/);assert.match(bat,/Has-CanonProtocol/);assert.match(bat,/Confirm-Local/);assert.match(read('src/pages/modulos/scanner-tickets/index.astro'),/arys-canon:\/\/connect/);});

@@ -16,10 +16,12 @@ $exe=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $wscript=Join-Path $env:SystemRoot 'System32\wscript.exe'
 $dir=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'SistemaARY-CanonAgent'
 $task='Sistema ARY - Agente Canon'
+$protocol='HKLM:\Software\Classes\arys-canon'
 $origin='http://sistemaary:28080'
 $utf8=New-Object System.Text.UTF8Encoding($false)
 $worker=Join-Path $dir 'agente.ps1'
 $launcher=Join-Path $dir 'iniciar.vbs'
+$protocolCommand='"'+$wscript+'" //B //Nologo "'+$launcher+'" "%1"'
 function Is-Admin {
  $p=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
  return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -33,12 +35,46 @@ function Port-Open {
  $tcp=New-Object Net.Sockets.TcpClient
  try{$a=$tcp.BeginConnect('127.0.0.1',8791,$null,$null);if(-not $a.AsyncWaitHandle.WaitOne(500)){return $false};$tcp.EndConnect($a);return $true}catch{return $false}finally{$tcp.Close()}
 }
+
+function Register-CanonProtocol {
+ if(Test-Path -LiteralPath $protocol){
+  $current=(Get-Item -LiteralPath $protocol).GetValue('')
+  if($current -ne 'URL:Sistema ARY Canon'){throw 'El protocolo arys-canon ya pertenece a otra aplicacion.'}
+ }
+ New-Item -Path $protocol -Force | Out-Null
+ Set-Item -LiteralPath $protocol -Value 'URL:Sistema ARY Canon'
+ New-ItemProperty -LiteralPath $protocol -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null
+ $key=Join-Path $protocol 'shell\open\command'
+ New-Item -Path $key -Force | Out-Null
+ Set-Item -LiteralPath $key -Value $protocolCommand
+}
+function Has-CanonProtocol {
+ try{return ((Get-Item -LiteralPath (Join-Path $protocol 'shell\open\command') -ErrorAction Stop).GetValue('') -eq $protocolCommand)}catch{return $false}
+}
+function Confirm-Local {
+ try{$h=Request-Local '/health' $false;return ($h.ok -eq $true -and $h.agent -eq 'Canon ARY')}catch{return $false}
+}
+
 Write-Host '=== COMUNICAR ESCANER | SISTEMA ARY ===' -ForegroundColor Cyan
 if($mode -eq '/estado'){
  try{$t=Get-ScheduledTask -TaskName $task -ErrorAction Stop;Write-Host ('Tarea Windows: '+$t.State)}catch{Write-Host 'No se pudo consultar la tarea.'}
  Write-Host ('Archivos instalados: '+(Test-Path -LiteralPath $worker))
  try{$h=Request-Local '/health' $false;Write-Host ('Agente local: '+$h.agent);$d=Request-Local '/status' $true;Write-Host ('Canon conectado: '+$d.name) -ForegroundColor Green}catch{Write-Host ('Conexion no confirmada: '+$_.Exception.Message) -ForegroundColor Yellow}
  Write-Host ('Registro: '+(Join-Path $env:LOCALAPPDATA 'ARY\CanonEquipo\agente.log'));exit 0
+}
+# Reuse the installed agent without elevation. A working legacy agent is not forcibly stopped.
+if($mode -ne '/desinstalar' -and (Test-Path -LiteralPath $launcher) -and (Test-Path -LiteralPath $worker) -and (Has-CanonProtocol)){
+ Write-Host 'El agente ya esta instalado. No se requiere descargar ni instalar otra vez.'
+ if(Confirm-Local){Write-Host 'Agente ARY activo. Regresa al portal.' -ForegroundColor Green;exit 0}
+ if(Port-Open){throw 'El puerto 8791 esta ocupado por otro proceso. Solicita a TI revisar el agente anterior.'}
+ if(-not (Is-Admin)){
+  Start-Process -FilePath $wscript -ArgumentList @('//B','//Nologo',('"'+$launcher+'"'))
+  Write-Host 'Agente iniciado en segundo plano. Regresa al portal.' -ForegroundColor Green;exit 0
+ }
+}
+if($mode -ne '/desinstalar' -and (Port-Open) -and -not (Test-Path -LiteralPath $worker)){
+ if(Confirm-Local){Write-Host 'El agente Canon anterior ya esta activo. Puedes usar el escaner sin abrir otro. Para instalar el inicio permanente, cierra la ventana del agente anterior primero.' -ForegroundColor Yellow;exit 0}
+ throw 'El puerto 8791 esta ocupado por otro proceso. Solicita a TI revisar el puerto; no se detendra ningun proceso automaticamente.'
 }
 if(-not (Is-Admin)){
  Write-Host 'Windows solicitara autorizacion de administrador para registrar el agente en este equipo.'
@@ -56,6 +92,7 @@ if(-not (Is-Admin)){
 }
 # Administrative installation only. Do not start the WIA worker with an elevated token.
 if($mode -eq '/desinstalar'){
+ if(Has-CanonProtocol){Remove-Item -LiteralPath $protocol -Recurse -Force}
  $existing=Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
  if($existing){Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue;Unregister-ScheduledTask -TaskName $task -Confirm:$false}
  # The launcher may have a child process. Stop only the installed worker, not other scanners or applications.
@@ -65,7 +102,8 @@ if($mode -eq '/desinstalar'){
 }
 $existing=Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
 if($existing -and (Test-Path -LiteralPath $worker)){
- Write-Host 'El agente de equipo ya esta instalado. Se conserva la configuracion.'
+ Register-CanonProtocol
+ Write-Host 'El agente de equipo ya esta instalado. Se conserva la configuracion y se habilito Ejecutar desde ARY.'
  if($existing.State -ne 'Running' -and -not (Port-Open)){try{Start-ScheduledTask -TaskName $task}catch{Write-Host 'Iniciara al volver a entrar a Windows.'}}
  exit 0
 }
@@ -92,12 +130,13 @@ $trigger=New-ScheduledTaskTrigger -AtLogOn
 $principal=New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited
 $settings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Comunicacion USB Canon LiDE 300 con Sistema ARY. Solo loopback. Se ejecuta en sesion de usuario.' -Force | Out-Null
+Register-CanonProtocol
 Write-Host ('Portal autorizado: '+$origin)
 Write-Host 'Inicio automatico registrado para los usuarios del equipo.' -ForegroundColor Green
 try{Start-ScheduledTask -TaskName $task}catch{Write-Host 'La tarea iniciara al cerrar sesion y volver a entrar.' -ForegroundColor Yellow}
 for($i=0;$i -lt 20 -and -not (Port-Open);$i++){Start-Sleep -Milliseconds 500}
 try{$h=Request-Local '/health' $false;Write-Host ('Agente activo: '+$h.agent) -ForegroundColor Green;$d=Request-Local '/status' $true;Write-Host ('Canon detectado: '+$d.name) -ForegroundColor Green}catch{Write-Host 'La tarea esta instalada; el escaner aun no se confirma. Cierra sesion y vuelve a entrar, o revisa el driver USB.' -ForegroundColor Yellow}
-Write-Host 'Puedes cerrar esta ventana. No se requiere abrir el BAT diariamente.'
+Write-Host 'Puedes cerrar esta ventana. No se requiere abrir el BAT diariamente. Si se detiene, usa Ejecutar agente desde Sistema ARY.'
 Write-Host 'Consulta: COMUNICAR_ESCANER_ARY.bat /estado'
 Write-Host 'Desinstala: COMUNICAR_ESCANER_ARY.bat /desinstalar'
 
@@ -229,7 +268,7 @@ function Handle-Request($stream) {
     try {
         if ($route -eq '/status' -and $method -eq 'GET') {
             $d = Get-Canon
-            Send-Json $stream 200 @{name=$d.Name} $true; return
+            Send-Json $stream 200 @{name=$d.Name;installed=$true} $true; return
         }
         if ($route -eq '/scan' -and $method -eq 'POST') {
             Write-Host 'Escaneando documento...' -ForegroundColor Cyan
@@ -241,7 +280,7 @@ function Handle-Request($stream) {
         Send-Json $stream 405 @{error='Metodo no permitido.'} $true
     } catch {
         Write-Host ('Canon: ' + $_.Exception.Message) -ForegroundColor Yellow
-        Send-Json $stream 503 @{error='No se pudo acceder al Canon por WIA. Revisa USB, driver WIA y el registro local.'} $true
+        Send-Json $stream 503 @{error='No se pudo acceder al Canon por WIA. Revisa USB, driver WIA y el registro local.';installed=$true} $true
     }
 }
 
@@ -251,7 +290,16 @@ Write-Host 'Agente local USB. No solicita credenciales SQL ni cambia el firewall
 try {
     $origin = Normalize-Origin ([IO.File]::ReadAllText($originFile))
     $listener = [System.Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$port)
-    try { $listener.Start(8) } catch { throw 'No se pudo abrir 127.0.0.1:8791. Cierra el agente anterior si esta abierto.' }
+    $listener.ExclusiveAddressUse=$true
+    try { $listener.Start(8) } catch {
+        try {
+            $r=[Net.HttpWebRequest]::Create('http://127.0.0.1:8791/health');$r.Proxy=$null;$r.Timeout=3000;$r.ReadWriteTimeout=3000
+            $resp=$r.GetResponse()
+            try{$reader=New-Object IO.StreamReader($resp.GetResponseStream());try{$h=$reader.ReadToEnd()|ConvertFrom-Json}finally{$reader.Dispose()}}finally{$resp.Dispose()}
+            if($h.ok -eq $true -and $h.agent -eq 'Canon ARY'){Write-Host 'El agente Canon ARY ya esta activo.';exit 0}
+        } catch {}
+        throw 'El puerto 8791 esta ocupado. Revisa el agente anterior; no se detendra ningun proceso automaticamente.'
+    }
     try {
         Write-Host ('Portal autorizado: ' + $origin)
         Write-Host 'Agente activo: http://127.0.0.1:8791/health' -ForegroundColor Green
