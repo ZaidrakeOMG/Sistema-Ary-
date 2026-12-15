@@ -146,7 +146,7 @@ $('client-prev').addEventListener('click',()=>{if(clientSearchPage>1)runClientSe
 $('client-next').addEventListener('click',()=>runClientSearch(clientSearchPage+1));
 
 async function local(path,method='GET'){try{return await response(await fetch(agent+path,{method,headers:{'X-ARY-Scanner':'1'},cache:'no-store',signal:AbortSignal.timeout(path==='/status'?15000:150000)}));}catch(e){if(e instanceof TypeError)throw Error('No se puede conectar al agente Canon. Si estaba configurado con HTTP, usa Instalar o reparar agente para HTTPS. Permite acceso local en el navegador si se solicita.');throw e;}}
-async function checkDevice(){if(document.getElementById('scanner-captura').hidden||busy||checking)return;checking=true;buttons();try{$('device-status').textContent='Detectando Canon…';const d=await(await local('/status')).json();if(!d.name)throw Error('El agente no confirmó el Canon.');connected=true;if(d.installed===true)rememberSetup();$('quality-update').hidden=d.version==='0.2.70';$('device-status').textContent=d.name+' · conectado'+(d.version==='0.2.70'?' · Alta resolución':'');}catch(e){connected=false;$('quality-update').hidden=true;if(e.installed)rememberSetup();$('device-status').textContent=e.message;}finally{$('device-panel').dataset.connected=String(connected);$('connect').hidden=connected;installActions();checking=false;buttons();}}
+async function checkDevice(){if(document.getElementById('scanner-captura').hidden||busy||checking)return;checking=true;buttons();try{$('device-status').textContent='Detectando Canon…';const d=await(await local('/status')).json();if(!d.name)throw Error('El agente no confirmó el Canon.');connected=true;if(d.installed===true)rememberSetup();$('quality-update').hidden=d.version==='0.2.70';$('device-status').textContent=d.name+' · conectado'+(d.version==='0.2.70'?' · Agente actualizado':'');}catch(e){connected=false;$('quality-update').hidden=true;if(e.installed)rememberSetup();$('device-status').textContent=e.message;}finally{$('device-panel').dataset.connected=String(connected);$('connect').hidden=connected;installActions();checking=false;buttons();}}
 $('check').addEventListener('click',checkDevice);
 window.addEventListener('focus',()=>{if(!busy&&!checking)checkDevice();});
 $('install').addEventListener('click',()=>{rememberSetup();installActions();status('Abre INSTALAR_CANON_ARY_0270.bat desde Descargas, acepta el permiso de administrador y vuelve a esta pantalla.');});
@@ -171,7 +171,7 @@ async function loadStations(){
    if(option&&s.noEs!=null)option.textContent=s.key+' · '+s.name+(new RegExp('\\b'+s.noEs+'\\b').test(s.name)?'':' · '+s.noEs);
   }
   $('station-note').textContent=$('station').options.length<=1?'No tienes estaciones autorizadas. Solicita acceso al administrador.':d.warning||'Catálogo confirmado desde Polaris.';
- }catch(e){$('station-note').textContent='No se pudo consultar Polaris. Selecciona por nombre.';}
+ }catch(e){$('station-note').textContent=$('station').options.length<=1?'No tienes estaciones autorizadas. Solicita acceso al administrador.':'No se pudo consultar Polaris. Selecciona por nombre.';}
 }
 setDate();render();loadStations();
 })();

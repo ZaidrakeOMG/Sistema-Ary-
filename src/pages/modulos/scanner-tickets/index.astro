@@ -19,7 +19,7 @@ const initial=tabs[0]?.id;
 <div class="scan-fields">
 <label>Fecha de escaneo<input id="scan-date" type="date" value={scanDay()} readonly/></label>
 <label>Tipo de escaneo<select id="scan-type"><option>ARY Vales</option><option>Vales prepagados</option><option>Flotillas</option></select></label>
-<label>Estación<select id="scan-station" required><option value="">Selecciona una estación</option>{stations.map(s=><option value={s}>{s}</option>)}</select><small id="scan-station-note" aria-live="polite">{stations.length?'Consultando nombres oficiales de Polaris…':'No tienes estaciones autorizadas. Solicita acceso al administrador.'}</small></label>
+<label>Estación<select id="scan-station" required><option value="">Selecciona una estación</option>{stations.map(s=><option value={s} selected={stations.length===1}>{s}</option>)}</select><small id="scan-station-note" aria-live="polite">{stations.length?'Consultando nombres oficiales de Polaris…':'No tienes estaciones autorizadas. Solicita acceso al administrador.'}</small></label>
 <div class="scan-client-field"><label for="scan-client">Número de cliente</label><div class="scan-client-input"><input id="scan-client" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Ej. 401"/><button type="button" class="outline" id="scan-find-client" aria-haspopup="dialog">Buscar cliente</button></div></div>
 </div>
 <div class="scan-client"><small>Cliente Polaris</small><strong id="scan-client-name" aria-live="polite">Escribe el número de cliente</strong></div>
@@ -31,7 +31,7 @@ const initial=tabs[0]?.id;
 <a class="primary" href="/modulos/scanner-tickets/api/instalador" download="INSTALAR_CANON_ARY_0270.bat" id="scan-install">Instalar agente (primera vez)</a>
 <a class="primary" href="arys-canon://connect" id="scan-run" hidden>Ejecutar agente</a>
 <button type="button" class="outline" id="scan-reinstall" hidden>Instalar o reparar agente</button>
-<small>La primera vez abre INSTALAR_CANON_ARY_0260.bat y acepta el permiso de administrador. Después, el agente inicia sin consola al entrar a Windows. Si se detiene, usa Ejecutar agente. Dirección: https://sistemaary:28080.</small>
+<small>La primera vez abre INSTALAR_CANON_ARY_0270.bat y acepta el permiso de administrador. Después, el agente inicia sin consola al entrar a Windows. Si se detiene, usa Ejecutar agente. Dirección: https://sistemaary:28080.</small>
 </div>
 <button type="button" class="primary scan-big" id="scan-start" disabled>Escanear ticket</button>
 <label class="scan-alt">O importar PDF / imagen<input id="scan-file" type="file" accept=".pdf,.png,.jpg,.jpeg" disabled/></label>
