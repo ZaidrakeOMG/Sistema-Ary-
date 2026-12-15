@@ -49,7 +49,8 @@ let polaris;
 const clientSQL='SELECT TOP (2) NoCliente, NombreCompleto FROM [Polaris].[dbo].[Clientes] WHERE NoCliente=@cliente';
 export function clientNumber(v){const s=String(v??'').trim();if(!/^\d{1,10}$/.test(s)||Number(s)<1||Number(s)>2147483647)throw error(400,'Escribe un número de cliente válido.');return Number(s);}
 async function polarisPool(){if(!polaris)polaris=new sql.ConnectionPool(polarisConfig()).connect().catch(e=>{polaris=undefined;throw e;});return polaris;}
-async function windowsClient(no){
+const catalogSQL="SELECT NoCliente, MAX(NombreCompleto) AS NombreCompleto FROM [Polaris].[dbo].[Clientes] WHERE NoCliente>0 GROUP BY NoCliente ORDER BY NoCliente";
+async function windowsClient(no,catalog=false){
  const c=polarisConfig(),exe=path.win32.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
  const script=String.raw`$ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
@@ -67,9 +68,13 @@ try {
  $conn.Open()
  $cmd=$conn.CreateCommand()
  $cmd.CommandTimeout=15
- $cmd.CommandText='SELECT TOP (2) NoCliente, NombreCompleto FROM [Polaris].[dbo].[Clientes] WHERE NoCliente=@cliente'
- $null=$cmd.Parameters.Add('@cliente',[System.Data.SqlDbType]::Int)
- $cmd.Parameters['@cliente'].Value=[int]$env:ARY_CLIENT_NO
+ if($env:ARY_CLIENT_CATALOG -eq '1'){
+  $cmd.CommandText='SELECT NoCliente, MAX(NombreCompleto) AS NombreCompleto FROM [Polaris].[dbo].[Clientes] WHERE NoCliente>0 GROUP BY NoCliente ORDER BY NoCliente'
+ }else{
+  $cmd.CommandText='SELECT TOP (2) NoCliente, NombreCompleto FROM [Polaris].[dbo].[Clientes] WHERE NoCliente=@cliente'
+  $null=$cmd.Parameters.Add('@cliente',[System.Data.SqlDbType]::Int)
+  $cmd.Parameters['@cliente'].Value=[int]$env:ARY_CLIENT_NO
+ }
  $reader=$cmd.ExecuteReader()
  try{
   $rows=New-Object 'System.Collections.Generic.List[object]'
@@ -78,8 +83,8 @@ try {
  }finally{$reader.Dispose();$cmd.Dispose()}
 }finally{$conn.Dispose()}
 `;
- const env={...toolEnv(),POLARIS_HOST:c.server,POLARIS_PORT:String(c.port),POLARIS_USER:c.user,POLARIS_PASSWORD:c.password,POLARIS_TRUST_CERT:String(c.options.trustServerCertificate),ARY_CLIENT_NO:String(no)};
- const r=await exec(exe,['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{env,windowsHide:true,timeout:35000,maxBuffer:65536});
+ const env={...toolEnv(),POLARIS_HOST:c.server,POLARIS_PORT:String(c.port),POLARIS_USER:c.user,POLARIS_PASSWORD:c.password,POLARIS_TRUST_CERT:String(c.options.trustServerCertificate),ARY_CLIENT_NO:String(no),ARY_CLIENT_CATALOG:catalog?'1':'0'};
+ const r=await exec(exe,['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{env,windowsHide:true,timeout:catalog?60000:35000,maxBuffer:catalog?32*1024*1024:65536});
  return JSON.parse(r.stdout.replace(/^\uFEFF/,''));
 }
 export async function findClient(value){
@@ -169,6 +174,34 @@ export async function queryLog(q){
  const result=await req.query('SELECT COUNT_BIG(*) AS total FROM dbo.ScannerDocumentos'+clause+'; SELECT '+browseColumns+' FROM dbo.ScannerDocumentos'+clause+' ORDER BY CreadoUtc DESC,Id DESC OFFSET @offset ROWS FETCH NEXT 50 ROWS ONLY;');
  return {total:Number(result.recordsets[0][0].total),page:f.page,pageSize:50,records:result.recordsets[1].map(browseRow)};
 }
+
+let clientCatalogCache=null,clientCatalogPending=null;
+async function clientCatalog(){
+ if(clientCatalogCache&&Date.now()-clientCatalogCache.at<60000)return clientCatalogCache.rows;
+ if(!clientCatalogPending)clientCatalogPending=(async()=>{
+  try{
+   const rows=process.platform==='win32'?await windowsClient(0,true):(await (await polarisPool()).request().query(catalogSQL)).recordset;
+   if(!Array.isArray(rows))throw Error('Catálogo inválido');
+   clientCatalogCache={at:Date.now(),rows};return rows;
+  }catch{throw error(503,'No se pudo leer el catálogo de clientes de Polaris. Revisa la conexión.');}
+ })().finally(()=>{clientCatalogPending=null;});
+ return clientCatalogPending;
+}
+export function mergeClientFolders(catalog,stored){
+ const entries=new Map(stored.map(r=>[r.key,{...r,count:Number(r.count)}]));
+ for(const c of catalog){
+  const no=Number(c.NoCliente);if(!Number.isInteger(no)||no<1||no>2147483647)continue;
+  const key='I:'+no,old=entries.get(key),name=clean(c.NombreCompleto)||'Sin nombre';
+  entries.set(key,{key,label:no+' · '+name,count:old?.count||0});
+ }
+ return [...entries.values()].sort((a,b)=>a.label.localeCompare(b.label,'es-MX',{numeric:true,sensitivity:'base'}));
+}
+export function folderPage(items,page,search=''){
+ const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-MX');
+ const q=normalize(search),filtered=q?items.filter(r=>normalize(r.label).includes(q)):items;
+ return {page,more:filtered.length>page*60,total:filtered.length,folders:filtered.slice((page-1)*60,page*60),files:[]};
+}
+
 export function folderPath(raw){
  let p;try{p=JSON.parse(raw||'[]');}catch{throw error(400,'Carpeta inválida.');}
  if(!Array.isArray(p)||p.length>5||p.some(x=>typeof x!=='string'||!x.length||x.length>200))throw error(400,'Carpeta inválida.');
@@ -178,17 +211,28 @@ export function folderPath(raw){
 // La estación y la fecha del ticket ancla mantienen unidos todos los vales del mismo grupo.
 // La llave del cliente usa NoCliente, no el nombre, para tolerar cambios de razón social.
 const folderCTE="WITH F AS (SELECT d.Id,d.Tipo,d.Documento,d.Folio,d.Cliente,d.NoCliente,d.GrupoId,d.Estacion,d.CreadoUtc,d.Pagina,d.NombreOriginal, d.Tipo AS k0, CASE WHEN d.NoCliente IS NULL THEN N'N:'+COALESCE(NULLIF(d.Cliente,N''),N'Sin identificar') ELSE N'I:'+CONVERT(nvarchar(12),d.NoCliente) END AS k1, CASE WHEN d.NoCliente IS NULL THEN COALESCE(NULLIF(d.Cliente,N''),N'Sin identificar') ELSE CONVERT(nvarchar(12),d.NoCliente)+N' · '+d.Cliente END AS l1, COALESCE(NULLIF(CASE WHEN t.Id IS NOT NULL THEN t.Estacion ELSE d.Estacion END,N''),N'Sin estación') AS k2, CONVERT(varchar(10),DATEADD(hour,-6,COALESCE(t.CreadoUtc,d.CreadoUtc)),23) AS k3, CASE WHEN d.GrupoId IS NOT NULL THEN N'G:'+CONVERT(nvarchar(36),d.GrupoId) WHEN NULLIF(d.Folio,N'') IS NOT NULL THEN N'L:'+d.Folio ELSE N'D:'+CONVERT(nvarchar(36),d.Id) END AS k4, CASE WHEN d.GrupoId IS NOT NULL THEN N'Ticket '+COALESCE(NULLIF(t.Folio,N''),N'pendiente')+N' · '+LEFT(CONVERT(nvarchar(36),d.GrupoId),8) ELSE COALESCE(NULLIF(d.Folio,N''),N'Sin folio') END AS l4 FROM dbo.ScannerDocumentos d OUTER APPLY (SELECT TOP 1 a.Id,a.Estacion,a.CreadoUtc,a.Folio FROM dbo.ScannerDocumentos a WHERE d.GrupoId IS NOT NULL AND a.GrupoId=d.GrupoId AND a.Documento=N'Ticket' ORDER BY a.Pagina,a.CreadoUtc,a.Id) t)";
-export async function browseFolders(raw,pageRaw){
- const parts=folderPath(raw),page=pageNumber(pageRaw),p=await pool(),req=p.request();
+export async function browseFolders(raw,pageRaw,searchRaw){
+ const parts=folderPath(raw),page=pageNumber(pageRaw),search=clean(searchRaw,150);
+ if(!parts.length)return folderPage(types.map(type=>({key:type,label:type,count:null})),page,search);
+ const p=await pool(),req=p.request();
  const where=parts.map((v,i)=>{req.input('k'+i,sql.NVarChar(200),v);return 'k'+i+'=@k'+i;});
- req.input('offset',sql.Int,(page-1)*60);
  const clause=where.length?' WHERE '+where.join(' AND '):'';
+ if(parts.length===1){
+  const [catalog,stored]=await Promise.all([clientCatalog(),req.query(folderCTE+' SELECT k1 AS [key],MAX(l1) AS label,COUNT_BIG(*) AS count FROM F'+clause+' GROUP BY k1')]);
+  return folderPage(mergeClientFolders(catalog,stored.recordset),page,search);
+ }
+ req.input('offset',sql.Int,(page-1)*60);
+ const key='k'+parts.length,label=parts.length===4?'l4':key;
+ let filter='';
+ if(search){
+  req.input('search',sql.NVarChar(150),search);
+  filter=parts.length===5?' AND (CHARINDEX(@search,Documento)>0 OR CHARINDEX(@search,Folio)>0 OR CHARINDEX(@search,NombreOriginal)>0)':' AND CHARINDEX(@search,'+label+')>0';
+ }
  let result;
  if(parts.length<5){
-  const key='k'+parts.length,label=parts.length===1?'l1':parts.length===4?'l4':key;
-  result=await req.query(folderCTE+' SELECT '+key+' AS [key],MAX('+label+') AS label,COUNT_BIG(*) AS count FROM F'+clause+' GROUP BY '+key+' ORDER BY label,[key] OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY');
+  result=await req.query(folderCTE+' SELECT '+key+' AS [key],MAX('+label+') AS label,COUNT_BIG(*) AS count FROM F'+clause+filter+' GROUP BY '+key+' ORDER BY label,[key] OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY');
  }else{
-  result=await req.query(folderCTE+" SELECT CONVERT(varchar(36),Id) id,Documento kind,Folio folio,Pagina page,NombreOriginal name FROM F"+clause+" ORDER BY CASE WHEN Documento=N'Ticket' THEN 0 ELSE 1 END,CreadoUtc,Pagina,Id OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY");
+  result=await req.query(folderCTE+" SELECT CONVERT(varchar(36),Id) id,Documento kind,Folio folio,Pagina page,NombreOriginal name FROM F"+clause+filter+" ORDER BY CASE WHEN Documento=N'Ticket' THEN 0 ELSE 1 END,CreadoUtc,Pagina,Id OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY");
  }
  return {page,more:result.recordset.length>60,folders:parts.length<5?result.recordset.slice(0,60):[],files:parts.length===5?result.recordset.slice(0,60):[]};
 }

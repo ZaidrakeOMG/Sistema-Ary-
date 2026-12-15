@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {moduleById,canUse,canOpenModule,visibleModules} from '../src/lib/modules.mjs';
-import {fields,imagePath,validDate,clientNumber,scanDay,detectStation,groupIdentity,checkGroup,groupedImagePath,folderPath,logFilters,pageNumber} from '../src/lib/scanner.mjs';
+import {fields,imagePath,validDate,clientNumber,scanDay,detectStation,groupIdentity,checkGroup,groupedImagePath,folderPath,logFilters,pageNumber,mergeClientFolders,folderPage} from '../src/lib/scanner.mjs';
 test('scanner permission and classification',()=>{
  const m=moduleById('scanner-tickets');assert.ok(m);assert.equal(canUse({activo:true,apps:[]},m),false);assert.equal(canUse({activo:true,apps:[m.permission]},m),true);
  assert.equal(validDate('2026-02-30'),false);assert.throws(()=>fields({type:'unknown',kind:'Ticket'}));
@@ -50,3 +50,13 @@ test('instalador Canon integrado exige permiso de captura',()=>{const read=p=>re
 test('el instalador permite iniciar el agente sin descargar otra vez',()=>{const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');const bat=read('src/assets/COMUNICAR_ESCANER_ARY.bat');assert.match(bat,/Register-CanonProtocol/);assert.match(bat,/Has-CanonProtocol/);assert.match(bat,/Confirm-Local/);assert.match(read('src/pages/modulos/scanner-tickets/index.astro'),/arys-canon:\/\/connect/);});
 
 test('Canon corrige origen HTTPS y repara instalaciones antiguas',()=>{const bat=readFileSync(new URL('../src/assets/COMUNICAR_ESCANER_ARY.bat',import.meta.url),'utf8');assert.match(bat,/\$origin='https:\/\/sistemaary:28080'/);assert.match(bat,/Current-Install/);assert.match(bat,/Stop-InstalledWorker/);assert.match(bat,/Start-InteractiveAgent/);assert.match(bat,/CommonStartup/);assert.match(bat,/CreateShortcut/);});
+
+test('carpetas muestran clientes Polaris vacíos y preservan los históricos',()=>{
+ const folders=mergeClientFolders([{NoCliente:401,NombreCompleto:'Cliente A'},{NoCliente:354,NombreCompleto:'Cliente B'}],[{key:'I:401',label:'Nombre antiguo',count:3},{key:'N:Histórico',label:'Histórico',count:1}]);
+ assert.deepEqual(folders.find(f=>f.key==='I:354'),{key:'I:354',label:'354 · Cliente B',count:0});
+ assert.equal(folders.find(f=>f.key==='I:401').count,3);
+ assert.ok(folders.some(f=>f.key==='N:Histórico'));
+ assert.equal(folderPage(folders,1,'historico').total,1);
+ assert.equal(folderPage(folders,1,'354').folders[0].key,'I:354');
+ assert.equal(folderPage(Array.from({length:61},(_,i)=>({label:String(i)})),1).more,true);
+});
