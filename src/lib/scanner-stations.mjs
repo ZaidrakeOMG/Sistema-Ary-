@@ -1,3 +1,4 @@
+import {isAdmin} from './modules.mjs';
 // Stable scanner keys; official labels and NoES are resolved from Polaris.
 export const scannerStations=Object.freeze(['ARY I','ARY II','ARY III','ARY IV','ARY V','ARY VI','APCHE']);
 export function stationKey(value){
@@ -41,4 +42,16 @@ export async function scannerStationCatalog(){
 export function matchesStation(value,station){
  const s=String(value??'').trim();
  return !!s&&(stationKey(s)===station.key||(station.noEs!=null&&s===String(station.noEs))||(station.noEs!=null&&s===station.name));
+}
+
+export const scannerStationMarker='Scanner estaciones configuradas';
+export const scannerStationPermission=key=>'Scanner estación: '+key;
+export const scannerStationPermissions=[scannerStationMarker,...scannerStations.map(scannerStationPermission)];
+// Existing accounts retain their prior access until an administrator explicitly saves a selection.
+export function assignedScannerStations(apps){
+ const a=Array.isArray(apps)?apps:[];
+ return a.includes(scannerStationMarker)?scannerStations.filter(key=>a.includes(scannerStationPermission(key))):[...scannerStations];
+}
+export function allowedScannerStations(user){
+ return isAdmin(user)?[...scannerStations]:assignedScannerStations(user?.apps);
 }

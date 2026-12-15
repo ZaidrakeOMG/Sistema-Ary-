@@ -1,9 +1,9 @@
 @echo off
 setlocal DisableDelayedExpansion
-title Instalacion Canon ARY 0.2.60
+title Instalacion Canon ARY 0.2.70
 set "ARY_CANON_BAT=%~f0"
 set "ARY_CANON_ARGS=%~1"
-echo === INSTALADOR CANON ARY 0.2.60 ===
+echo === INSTALADOR CANON ARY 0.2.70 ===
 powershell.exe -NoLogo -NoProfile -Command "$ErrorActionPreference='Stop'; try { $s=[IO.File]::ReadAllText($env:ARY_CANON_BAT); $a=[regex]::Split($s,'(?m)^# ARY_INSTALLER\r?$'); $b=[regex]::Split($a[1],'(?m)^# ARY_WORKER\r?$'); if($a.Count -ne 2 -or $b.Count -ne 2){throw 'Archivo incompleto'}; & ([scriptblock]::Create($b[0])); exit 0 } catch { Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }"
 set "ARY_EXIT=%errorlevel%"
 if not "%ARY_EXIT%"=="0" echo ERROR: No se confirmo la operacion. Copia el mensaje de arriba.
@@ -14,7 +14,7 @@ $ErrorActionPreference='Stop'
 $mode=$env:ARY_CANON_ARGS
 if($mode -and $mode -notin @('/instalar','/estado','/desinstalar')){throw 'Opciones: /instalar, /estado, /desinstalar'}
 $origin='https://sistemaary:28080'
-$installVersion='0.2.60'
+$installVersion='0.2.70'
 $dir=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'SistemaARY-CanonAgent'
 $worker=Join-Path $dir 'agente.ps1'
 $launcher=Join-Path $dir 'iniciar.vbs'
@@ -191,12 +191,20 @@ function Capture-Canon {
     $device = $canon.Info.Connect()
     $item = $device.Items.Item(1)
     Set-WiaValue $item 6146 2 $false
-    Set-WiaValue $item 6147 300 $true
-    Set-WiaValue $item 6148 300 $true
+    # High-resolution grayscale, with a driver-compatible fallback.
     Set-WiaValue $item 6149 0 $false
     Set-WiaValue $item 6150 0 $false
-    Set-WiaValue $item 6151 2480 $false
-    Set-WiaValue $item 6152 3500 $false
+    try {
+        Set-WiaValue $item 6147 600 $true
+        Set-WiaValue $item 6148 600 $true
+        Set-WiaValue $item 6151 4960 $true
+        Set-WiaValue $item 6152 7000 $true
+    } catch {
+        Set-WiaValue $item 6147 300 $true
+        Set-WiaValue $item 6148 300 $true
+        Set-WiaValue $item 6151 2480 $true
+        Set-WiaValue $item 6152 3500 $true
+    }
     $dir = Join-Path ([IO.Path]::GetTempPath()) ('ary-canon-' + [Guid]::NewGuid().ToString('N'))
     [void][IO.Directory]::CreateDirectory($dir)
     try {
@@ -271,7 +279,7 @@ function Handle-Request($stream) {
     try {
         if ($route -eq '/status' -and $method -eq 'GET') {
             $d = Get-Canon
-            Send-Json $stream 200 @{name=$d.Name;installed=$true} $true; return
+            Send-Json $stream 200 @{name=$d.Name;installed=$true;version='0.2.70'} $true; return
         }
         if ($route -eq '/scan' -and $method -eq 'POST') {
             Write-Host 'Escaneando documento...' -ForegroundColor Cyan

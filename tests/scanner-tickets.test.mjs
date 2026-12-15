@@ -178,3 +178,17 @@ test('administración agrupa los tres subpermisos Scanner sin cambiar sus claves
   for(const [i,id] of ids.entries())assert.equal(canUse(user,moduleById(id)),Boolean(mask&(1<<i)));
  }
 });
+
+test('permisos de estación limitan captura y preservan acceso histórico hasta configurar',async()=>{
+ const {scannerStations,scannerStationMarker,scannerStationPermission,assignedScannerStations,allowedScannerStations}=await import('../src/lib/scanner-stations.mjs');
+ assert.deepEqual(assignedScannerStations([]),scannerStations);
+ assert.deepEqual(assignedScannerStations([scannerStationMarker]),[]);
+ assert.deepEqual(allowedScannerStations({activo:true,apps:[scannerStationMarker,scannerStationPermission('ARY IV')]}),['ARY IV']);
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ assert.match(read('src/lib/scanner.mjs'),/allowedScannerStations\(user\)\.includes\(station\)/);
+ assert.match(read('src/pages/admin.astro'),/data-station-marker/);
+ assert.match(read('src/pages/api/admin.js'),/scannerStationPermissions/);
+ assert.doesNotMatch(read('src/pages/modulos/scanner-tickets/index.astro'),/id="scan-kind"/);
+ assert.match(read('public/ary-scanner-consultas.js'),/setInterval\(refreshSharedFolders,20000\)/);
+ assert.match(read('src/assets/COMUNICAR_ESCANER_ARY.bat'),/6147 600/);
+});

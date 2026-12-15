@@ -1,10 +1,11 @@
 ---
 import Shell from '../../../layouts/Shell.astro';
 import {scanDay} from '../../../lib/scanner.mjs';
-import {scannerStations} from '../../../lib/scanner-stations.mjs';
+import {allowedScannerStations} from '../../../lib/scanner-stations.mjs';
 import {canUse,moduleById} from '../../../lib/modules.mjs';
 import ScannerConsultas from '../../../components/ScannerConsultas.astro';
 const user=Astro.locals.user;
+const stations=allowedScannerStations(user);
 const capture=canUse(user,moduleById('scanner-tickets')),folders=canUse(user,moduleById('scanner-carpetas')),log=canUse(user,moduleById('scanner-bitacora'));
 const tabs=[{id:'scanner-captura',label:'Escanear',allowed:capture},{id:'scanner-carpetas',label:'Carpetas',allowed:folders},{id:'scanner-bitacora',label:'Bitácora',allowed:log}].filter(t=>t.allowed);
 const initial=tabs[0]?.id;
@@ -18,16 +19,16 @@ const initial=tabs[0]?.id;
 <div class="scan-fields">
 <label>Fecha de escaneo<input id="scan-date" type="date" value={scanDay()} readonly/></label>
 <label>Tipo de escaneo<select id="scan-type"><option>ARY Vales</option><option>Vales prepagados</option><option>Flotillas</option></select></label>
-<label>Estación<select id="scan-station" required><option value="">Selecciona una estación</option>{scannerStations.map(s=><option value={s}>{s}</option>)}</select><small id="scan-station-note" aria-live="polite">Consultando nombres oficiales de Polaris…</small></label>
-<label>Documento<select id="scan-kind"><option>Ticket</option><option>Vale</option></select></label>
+<label>Estación<select id="scan-station" required><option value="">Selecciona una estación</option>{stations.map(s=><option value={s}>{s}</option>)}</select><small id="scan-station-note" aria-live="polite">{stations.length?'Consultando nombres oficiales de Polaris…':'No tienes estaciones autorizadas. Solicita acceso al administrador.'}</small></label>
 <div class="scan-client-field"><label for="scan-client">Número de cliente</label><div class="scan-client-input"><input id="scan-client" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Ej. 401"/><button type="button" class="outline" id="scan-find-client" aria-haspopup="dialog">Buscar cliente</button></div></div>
 </div>
 <div class="scan-client"><small>Cliente Polaris</small><strong id="scan-client-name" aria-live="polite">Escribe el número de cliente</strong></div>
 <div class="scan-device" id="scan-device-panel"><span id="scan-device-status" role="status" aria-live="polite">Detectando Canon LiDE 300…</span><button type="button" class="outline" id="scan-check">Comprobar conexión</button></div>
+<div id="scan-quality-update" class="scan-connect" hidden><strong>Actualización de calidad Canon</strong><p>Instala esta versión una sola vez en esta PC para habilitar captura de 600 dpi cuando el controlador lo permita.</p><a class="primary" href="/modulos/scanner-tickets/api/instalador" download="INSTALAR_CANON_ARY_0270.bat">Actualizar agente Canon</a></div>
 <div class="scan-connect" id="scan-connect">
 <strong>Comunicar escáner</strong>
 <p>Instala el agente una sola vez en la PC conectada al Canon. El instalador solicita autorización de Windows y configura el inicio automático en segundo plano.</p>
-<a class="primary" href="/modulos/scanner-tickets/api/instalador" download="INSTALAR_CANON_ARY_0260.bat" id="scan-install">Instalar agente (primera vez)</a>
+<a class="primary" href="/modulos/scanner-tickets/api/instalador" download="INSTALAR_CANON_ARY_0270.bat" id="scan-install">Instalar agente (primera vez)</a>
 <a class="primary" href="arys-canon://connect" id="scan-run" hidden>Ejecutar agente</a>
 <button type="button" class="outline" id="scan-reinstall" hidden>Instalar o reparar agente</button>
 <small>La primera vez abre INSTALAR_CANON_ARY_0260.bat y acepta el permiso de administrador. Después, el agente inicia sin consola al entrar a Windows. Si se detiene, usa Ejecutar agente. Dirección: https://sistemaary:28080.</small>
@@ -49,7 +50,7 @@ const initial=tabs[0]?.id;
 </dialog>}
 {(folders||log)&&<ScannerConsultas folders={folders} log={log} initial={initial}/>}
 </section>
-{capture&&<script is:inline src="/ary-scan-capture.js?v=0.2.68" defer></script>}
+{capture&&<script is:inline src="/ary-scan-capture.js?v=0.2.70" defer></script>}
 <script is:inline src="/ary-scanner-tabs.js" defer></script>
 <style>
 .scan-capture header{margin-bottom:20px}.scan-capture h1{font-size:clamp(26px,3vw,38px)}.scan-grid{display:grid;grid-template-columns:minmax(260px,390px) minmax(0,1fr);gap:18px}.scan-panel{padding:22px;min-width:0}.scan-panel h2{font-size:20px;margin-bottom:16px}.scan-fields{display:grid;gap:12px}.scan-fields label,.scan-alt{display:grid;gap:6px;font-weight:650;font-size:13px}.scan-fields input,.scan-fields select,.scan-alt input{width:100%;min-width:0;padding:11px;border:1px solid var(--ary-line);border-radius:9px;background:var(--ary-surface);color:var(--ary-ink)}.scan-client{padding:14px;background:var(--ary-soft);border-radius:10px;margin:14px 0;display:grid;gap:4px}.scan-client strong{overflow-wrap:anywhere}.scan-device{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:12px 0;font-size:12px}.scan-big{width:100%;min-height:54px;font-size:19px}.scan-alt{margin-top:14px}.scan-preview{min-height:420px;display:grid;place-items:center;background:var(--ary-bg);border:1px dashed var(--ary-line);border-radius:12px;overflow:auto;padding:12px}.scan-preview img{display:block;max-width:100%;max-height:72vh;object-fit:contain;margin:auto}.scan-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}.scan-count{padding:12px;border-radius:10px;background:var(--ary-soft);margin-top:14px}.scan-count strong{font-size:24px}.scan-capture [hidden]{display:none!important}.scan-capture button:disabled{opacity:.5;cursor:not-allowed}#scan-message{min-height:24px;white-space:pre-wrap;margin-top:12px}@media(max-width:850px){.scan-grid{grid-template-columns:1fr}.scan-preview{min-height:280px}}

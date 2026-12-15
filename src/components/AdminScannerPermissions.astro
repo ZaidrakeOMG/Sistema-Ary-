@@ -2,7 +2,9 @@
 import Icon from './Icon.astro';
 import {iconForModule} from '../lib/icons.mjs';
 import {moduleById} from '../lib/modules.mjs';
-const {selected=[],disabled=false}=Astro.props;
+import {scannerStations,scannerStationMarker,scannerStationPermission,assignedScannerStations} from '../lib/scanner-stations.mjs';
+const {selected=[],disabled=false,newAccount=false}=Astro.props;
+const stationSelection=newAccount?[]:assignedScannerStations(selected);
 const sections=[
  {id:'scanner-tickets',label:'Escanear',description:'Capturar, importar y guardar tickets y vales.'},
  {id:'scanner-carpetas',label:'Carpetas',description:'Navegar, visualizar y descargar comprobantes.'},
@@ -12,7 +14,12 @@ const sections=[
 <div class="ar-scanner-group" role="group" aria-label="Scanner Tickets y Vales" data-scanner-permissions>
  <div class="ar-scanner-heading"><span class="ar-module-icon"><Icon name={iconForModule('scanner-tickets')}/></span><div><b>Scanner Tickets y Vales</b><small>Permisos independientes por apartado</small></div></div>
  <div class="ar-scanner-children">{sections.map(s=><label class="ar-perm ar-scanner-subpermission"><span class="ar-perm-copy"><b>{s.label}</b><small>{s.description}</small></span><input type="checkbox" name="apps" value={s.permission} checked={selected.includes(s.permission)} disabled={disabled} aria-label={'Permitir Scanner: '+s.label}/></label>)}</div>
+ <div class="ar-stations"><b>Estaciones autorizadas para escanear</b><small>Selecciona las estaciones que podrá elegir el usuario.</small>
+ <input type="hidden" name="apps" value={scannerStationMarker} data-station-marker/>
+ <div class="ar-station-presets"><button type="button" class="outline" data-station-preset="ary" disabled={disabled}>Todas ARY</button><button type="button" class="outline" data-station-preset="all" disabled={disabled}>Todas</button><button type="button" class="outline" data-station-preset="none" disabled={disabled}>Ninguna</button></div>
+ <div class="ar-station-options">{scannerStations.map(s=><label><input type="checkbox" name="apps" value={scannerStationPermission(s)} data-station-permission data-station-key={s} checked={stationSelection.includes(s)} disabled={disabled}/>{s}</label>)}</div>
+ </div>
 </div>
 <style>
 .ar-scanner-group{border:1px solid var(--ary-line);border-radius:11px;margin:8px 0;padding:10px;background:var(--ary-bg)}.ar-scanner-heading{display:flex;align-items:center;gap:9px;padding-bottom:8px}.ar-scanner-heading div{min-width:0;display:grid;gap:3px}.ar-scanner-heading b{font-size:13px;line-height:1.3}.ar-scanner-heading small{font-size:11px;color:var(--ary-muted)}.ar-scanner-children{border-left:2px solid var(--ary-line);margin-left:15px;padding-left:12px}.ar-scanner-subpermission{padding:10px 0}.ar-scanner-subpermission+.ar-scanner-subpermission{border-top:1px solid var(--ary-line)}
-</style>
+.ar-stations{border-top:1px solid var(--ary-line);margin-top:9px;padding-top:12px;display:grid;gap:7px}.ar-stations b{font-size:12px}.ar-stations small{font-size:11px;color:var(--ary-muted)}.ar-station-presets{display:flex;flex-wrap:wrap;gap:5px}.ar-station-presets button{font-size:11px;padding:6px 8px}.ar-station-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.ar-station-options label{display:flex;align-items:center;gap:6px;font-size:12px}.ar-station-options input{width:16px;height:16px;accent-color:var(--ary-accent)}</style>

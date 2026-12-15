@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import {db} from './auth.mjs';
 import {ensureScannerSchema} from './scanner-schema.mjs';
 import {polarisConfig} from './flotillas.mjs';
-import {scannerStations,scannerStationCatalog,stationKey,matchesStation} from './scanner-stations.mjs';
+import {scannerStations,scannerStationCatalog,stationKey,matchesStation,allowedScannerStations} from './scanner-stations.mjs';
 const exec=promisify(execFile), toolEnv=()=>Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|SYSTEMDRIVE|TEMP|TMP|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|PROGRAMFILES|PROGRAMDATA|TESSDATA_PREFIX|LANG|LC_ALL)$/i.test(k))), max=25*1024*1024, hash=b=>createHash('sha256').update(b).digest('hex');
 export const types=['ARY Vales','Vales prepagados','Flotillas'];
 const clean=(v,n=150)=>String(v??'').trim().slice(0,n);
@@ -171,6 +171,7 @@ export async function croppedScan(bytes,crop){
 export async function upload(req,q,user){return exclusive(async()=>{
  const station=String(q.station??'').trim();
  if(!scannerStations.includes(station))throw error(400,'Selecciona una estación antes de guardar.');
+ if(!allowedScannerStations(user).includes(station))throw error(403,'No tienes permiso para escanear en esta estación.');
  const p=await pool(),ids=groupIdentity(q),client=await findClient(q.clientNo),input=fields({type:q.type,kind:q.kind,client:client.name,station});
  const selectedStation=(await scannerStationCatalog()).stations.find(s=>s.key===station);
  const groupRows=await scannerStage('consulta del grupo en SQL',async()=> (await p.request().input('group',sql.UniqueIdentifier,ids.groupId).query('SELECT '+columns+' FROM dbo.ScannerDocumentos WHERE GrupoId=@group ORDER BY Pagina,CreadoUtc')).recordset.map(hydrate));
@@ -322,23 +323,26 @@ const folderCTE="WITH F AS (SELECT d.Id,d.Tipo,d.Documento,d.Folio,d.Cliente,d.N
 export async function browseFolders(raw,pageRaw,searchRaw){
  const parts=folderPath(raw),page=pageNumber(pageRaw),search=clean(searchRaw,150);
  if(!parts.length){
-  const result=folderPage(types.map(type=>({key:type,label:type,count:null})),page,search);
-  try{const catalog=await clientCatalog();result.warning=await syncWarning(catalog);result.clientTotal=mergeClientFolders(catalog,[]).length;}
-  catch(e){result.warning=e.status?e.message:'No se pudo sincronizar el catálogo de Polaris.';}
-  return result;
+  const warnings=[];let counts=new Map(),catalog=[];
+  try{const p=await pool(),r=await p.request().query('SELECT Tipo AS [key], COUNT_BIG(*) AS [count] FROM dbo.ScannerDocumentos GROUP BY Tipo');counts=new Map(r.recordset.map(x=>[x.key,Number(x.count)]));}
+  catch(e){console.error('Scanner conteo categorías:',e.code||e.name,e.message);warnings.push('No se pudo consultar el conteo de documentos.');}
+  const result=folderPage(types.map(type=>({key:type,label:type,count:warnings.length?null:counts.get(type)||0})),page,search);
+  try{catalog=await clientCatalog();const warning=await syncWarning(catalog);if(warning)warnings.push(warning);result.clientTotal=mergeClientFolders(catalog,[]).length;}
+  catch(e){warnings.push('Polaris no disponible; se pueden consultar los comprobantes guardados en SQL.');}
+  result.warning=warnings.join(' ');return result;
  }
  if(parts.length===1){
-  // The customer list must not depend on there being any rows in ScannerDocumentos.
-  const catalog=await clientCatalog();
-  let stored=[],countAvailable=true;
+  let catalog=[],stored=[],countAvailable=true;
   const warnings=[];
   try{
-   const p=await pool(),r=await p.request().input('type',sql.NVarChar(30),parts[0]).query("SELECT CASE WHEN NoCliente IS NULL THEN N'N:'+COALESCE(NULLIF(Cliente,N''),N'Sin identificar') ELSE N'I:'+CONVERT(nvarchar(12),NoCliente) END AS [key],MAX(CASE WHEN NoCliente IS NULL THEN COALESCE(NULLIF(Cliente,N''),N'Sin identificar') ELSE CONVERT(nvarchar(12),NoCliente)+N' · '+Cliente END) AS label,COUNT_BIG(*) AS count FROM dbo.ScannerDocumentos WHERE Tipo=@type GROUP BY CASE WHEN NoCliente IS NULL THEN N'N:'+COALESCE(NULLIF(Cliente,N''),N'Sin identificar') ELSE N'I:'+CONVERT(nvarchar(12),NoCliente) END");
+   const p=await pool(),r=await p.request().input('type',sql.NVarChar(30),parts[0]).query("SELECT CASE WHEN NoCliente IS NULL THEN N'N:'+COALESCE(NULLIF(Cliente,N''),N'Sin identificar') ELSE N'I:'+CONVERT(nvarchar(12),NoCliente) END AS [key],MAX(CASE WHEN NoCliente IS NULL THEN COALESCE(NULLIF(Cliente,N''),N'Sin identificar') ELSE CONVERT(nvarchar(12),NoCliente)+N' · '+Cliente END) AS [label],COUNT_BIG(*) AS [count] FROM dbo.ScannerDocumentos WHERE Tipo=@type GROUP BY CASE WHEN NoCliente IS NULL THEN N'N:'+COALESCE(NULLIF(Cliente,N''),N'Sin identificar') ELSE N'I:'+CONVERT(nvarchar(12),NoCliente) END");
    stored=r.recordset;
-  }catch(e){console.error('Scanner conteo carpetas:',e.code||e.name);countAvailable=false;warnings.push('Clientes cargados desde Polaris; conteo de documentos no disponible.');}
-  const storageWarning=await syncWarning(catalog);if(storageWarning)warnings.push(storageWarning);
+  }catch(e){console.error('Scanner conteo carpetas:',e.code||e.name,e.message);countAvailable=false;warnings.push('Conteo de documentos no disponible.');}
+  try{catalog=await clientCatalog();const storageWarning=await syncWarning(catalog);if(storageWarning)warnings.push(storageWarning);}
+  catch(e){if(!countAvailable)throw e;warnings.push('Polaris no disponible; se muestran los clientes con comprobantes guardados en SQL.');}
   const folders=mergeClientFolders(catalog,stored);
   if(!countAvailable)for(const f of folders)f.count=null;
+  else folders.sort((a,b)=>Number(b.count>0)-Number(a.count>0)||a.label.localeCompare(b.label,'es-MX',{numeric:true,sensitivity:'base'}));
   return {...folderPage(folders,page,search),warning:warnings.join(' ')};
  }
  const p=await pool(),req=p.request();
@@ -353,9 +357,9 @@ export async function browseFolders(raw,pageRaw,searchRaw){
  }
  let result;
  if(parts.length<5){
-  result=await req.query(folderCTE+' SELECT '+key+' AS [key],MAX('+label+') AS label,COUNT_BIG(*) AS count FROM F'+clause+filter+' GROUP BY '+key+' ORDER BY label,[key] OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY');
+  result=await req.query(folderCTE+' SELECT '+key+' AS [key],MAX('+label+') AS [label],COUNT_BIG(*) AS [count] FROM F'+clause+filter+' GROUP BY '+key+' ORDER BY [label],[key] OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY');
  }else{
-  result=await req.query(folderCTE+" SELECT CONVERT(varchar(36),Id) id,Documento kind,Folio folio,Pagina page,NombreOriginal name FROM F"+clause+filter+" ORDER BY CASE WHEN Documento=N'Ticket' THEN 0 ELSE 1 END,CreadoUtc,Pagina,Id OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY");
+  result=await req.query(folderCTE+" SELECT CONVERT(varchar(36),Id) AS [id],Documento AS [kind],Folio AS [folio],Pagina AS [page],NombreOriginal AS [name] FROM F"+clause+filter+" ORDER BY CASE WHEN Documento=N'Ticket' THEN 0 ELSE 1 END,CreadoUtc,Pagina,Id OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY");
  }
  return {page,more:result.recordset.length>60,folders:parts.length<5?result.recordset.slice(0,60):[],files:parts.length===5?result.recordset.slice(0,60):[]};
 }

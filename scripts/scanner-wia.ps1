@@ -16,14 +16,21 @@ $item=$device.Items.Item(1)
 function Set-ScanProperty($obj,[int]$id,[int]$val){
  foreach($prop in $obj.Properties){if([int]$prop.PropertyID -eq $id){$prop.Value=$val;return}}
 }
-# Grayscale, 300 dpi, A4 scan extent within the LiDE 300 flatbed.
+# Grayscale, 600 dpi when supported, fallback to 300 dpi.
 Set-ScanProperty $item 6146 2
-Set-ScanProperty $item 6147 300
-Set-ScanProperty $item 6148 300
 Set-ScanProperty $item 6149 0
 Set-ScanProperty $item 6150 0
-Set-ScanProperty $item 6151 2480
-Set-ScanProperty $item 6152 3500
+try {
+ Set-ScanProperty $item 6147 600
+ Set-ScanProperty $item 6148 600
+ Set-ScanProperty $item 6151 4960
+ Set-ScanProperty $item 6152 7000
+} catch {
+ Set-ScanProperty $item 6147 300
+ Set-ScanProperty $item 6148 300
+ Set-ScanProperty $item 6151 2480
+ Set-ScanProperty $item 6152 3500
+}
 $image=$item.Transfer('{B96B3CAF-0728-11D3-9D7B-0000F81EF32E}')
 $raw=$OutputPath+'.raw'
 try{
