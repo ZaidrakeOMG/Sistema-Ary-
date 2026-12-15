@@ -1,0 +1,10 @@
+# Scanner Tickets y Vales
+
+Módulo nativo de Sistema ARY Astro, dentro de Control. Usa sesión, permisos y menú existentes. No hay segundo servidor.
+1. Ejecutar scripts/mantenimiento/INSTALAR_SCANNER.bat una vez (requiere permiso CREATE TABLE en ARY_SISTEMA), o ejecutar sql/scanner-tickets.sql en SSMS conectado a ARY_SISTEMA. Es idempotente, no borra ni altera datos previos. No ejecutar en Polaris.
+2. Actualizar, compilar y reiniciar Astro como siempre. En Usuarios y permisos asignar Scanner Tickets y Vales a los operadores autorizados. Este permiso permite acceso a todo el archivo del módulo, todavía no limita por estación.
+3. Configurar ARY_SCANNER_DIR opcional: ruta privada con permisos NTFS restringidos en el servidor. Por defecto data/scanner. No guardar en public ni subir comprobantes a Git. Respaldar SQL y la carpeta juntos.
+4. Reutiliza ARY_GHOSTSCRIPT_PATH para PDF a PNG (300 dpi), instalar Tesseract con español y definir ARY_TESSERACT_PATH o agregarlo a PATH. Mantener motores actualizados y aislados en cuenta sin privilegios. Máximo 25 MiB y 50 páginas; un PDF por página, no separa tickets de una misma página.
+5. Escanear en IJ Scan Utility y seleccionar archivos. El control directo TWAIN no está implementado.
+6. Reutiliza POLARIS_HOST/PORT/USER/PASSWORD y TLS de Polaris. Falta identificar la tabla/vista real de ventas: configurar ARY_SCANNER_POLARIS_QUERY como SELECT administrado por TI, con @folio y @estacion y alias folio, estacion, cliente, fecha (ISO), importe. Cuenta SQL de solo lectura. No se inventó la consulta. En Windows puede requerir adaptación al controlador PowerShell de Flotillas si falla TLS. Si no encuentra coincidencia única, queda Pendiente. Validado se refiere al ticket, no al vale. Si un vale trae folio propio, vincular manualmente con el folio del ticket.
+7. Bitácora muestra los últimos 2000 documentos (sin paginación histórica aún); filtra localmente. Clasificación por tipo, cliente, estación, fecha y folio, originales separados. Sin borrado desde UI. Revisar respaldos y archivos huérfanos tras fallos de disco/SQL; los originales se conservan.

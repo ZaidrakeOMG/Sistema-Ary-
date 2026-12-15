@@ -21,3 +21,6 @@ data/chat-files/
 
 # Lanzador privado, no publicar
 ACTUALIZAR_ARY_TODO_PRIVADO.bat
+
+# Scanner: comprobantes privados
+data/scanner/

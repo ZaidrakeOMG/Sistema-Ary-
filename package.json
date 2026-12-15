@@ -1,6 +1,6 @@
 {
   "name": "sistema-ary",
-  "version": "0.2.51",
+  "version": "0.2.52",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,7 +21,8 @@
     "verificar-bases": "node --env-file=.env scripts/verificar-bases.mjs",
     "verificar-version": "node --env-file=.env scripts/verificar-version.mjs",
     "actualizar-chat": "node --env-file=.env scripts/actualizar-chat.mjs",
-    "certificado-publico": "node scripts/exportar-certificado-publico.mjs"
+    "certificado-publico": "node scripts/exportar-certificado-publico.mjs",
+    "instalar-scanner": "node --env-file=.env scripts/instalar-scanner.mjs"
   },
   "dependencies": {
     "astro": "^5.16.0",

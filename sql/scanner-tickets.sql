@@ -1,0 +1,21 @@
+IF DB_NAME() <> N'ARY_SISTEMA' THROW 50001, 'Ejecutar exclusivamente en ARY_SISTEMA', 1;
+IF OBJECT_ID(N'dbo.ScannerDocumentos',N'U') IS NULL
+BEGIN
+ CREATE TABLE dbo.ScannerDocumentos(
+  Id uniqueidentifier NOT NULL PRIMARY KEY,
+  Tipo nvarchar(30) NOT NULL CHECK(Tipo IN (N'ARY Vales',N'Vales prepagados',N'Flotillas')),
+  Documento nvarchar(10) NOT NULL CHECK(Documento IN (N'Ticket',N'Vale')),
+  Folio nvarchar(100) NOT NULL, Cliente nvarchar(150) NOT NULL, Estacion nvarchar(100) NOT NULL,
+  FechaVenta date NULL, Estado nvarchar(15) NOT NULL CHECK(Estado IN (N'Pendiente',N'Validado')),
+  Importe decimal(18,2) NULL, RutaImagen nvarchar(600) NOT NULL, RutaOriginal nvarchar(600) NOT NULL,
+  Huella char(64) NOT NULL, NombreOriginal nvarchar(180) NOT NULL, Pagina int NOT NULL,
+  Extension varchar(3) NOT NULL CHECK(Extension IN ('png','jpg')),
+  TextoOCR nvarchar(max) NOT NULL, Aviso nvarchar(400) NOT NULL,
+  UsuarioId int NOT NULL, CreadoUtc datetime2 NOT NULL DEFAULT SYSUTCDATETIME(),
+  ModificadoUtc datetime2 NULL, ModificadoPor int NULL,
+  Historial nvarchar(max) NOT NULL DEFAULT N'[]'
+ );
+ CREATE UNIQUE INDEX UX_Scanner_Huella ON dbo.ScannerDocumentos(Tipo,Documento,Huella);
+ CREATE INDEX IX_Scanner_Folio ON dbo.ScannerDocumentos(Tipo,Estacion,Folio,FechaVenta);
+ CREATE INDEX IX_Scanner_Fecha ON dbo.ScannerDocumentos(FechaVenta DESC,CreadoUtc DESC);
+END;
