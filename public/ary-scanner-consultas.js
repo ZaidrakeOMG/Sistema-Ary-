@@ -43,32 +43,13 @@ function makeLogRow(r,child=false){
  tr.append(node('td',r.status,r.status==='Validado'?'sc-good':'sc-warn'),node('td','#'+r.userId));
  const td=node('td');td.append(btn('Ver',()=>openDoc('bitacora',r)));tr.append(td);return tr;
 }
-function makeLogGroup(r,seq){
+function makeLogGroup(r){
  const tr=makeLogRow(r);
  if(!$('log-grouped').checked||!r.groupId||r.documentCount<=1)return tr;
  tr.className='sc-group-row';const cell=tr.children[3],wrap=node('div','','sc-group-document');
  const count=r.documentCount,valeCount=r.valeCount,other=count-valeCount;
- const summary=(other?other+' '+(other===1?'ticket':'tickets')+' + ':'')+valeCount+' '+(valeCount===1?'vale':'vales');
- let open=false,children=[],cached=null,loading=null;
- const toggle=btn('▸ '+summary,async()=>{
-  if(seq!==logSeq)return;
-  open=!open;toggle.setAttribute('aria-expanded',String(open));toggle.textContent=(open?'▾ ':'▸ ')+summary;
-  if(!open){for(const row of children)row.remove();children=[];return;}
-  function show(rows){
-   if(!open||seq!==logSeq||!tr.isConnected)return;
-   for(const row of children)row.remove();children=[];
-   let after=tr;for(const item of rows){const row=makeLogRow(item,true);after.after(row);children.push(row);after=row;}
-  }
-  if(cached){show(cached);return;}
-  const wait=node('tr','','sc-group-loading'),td=node('td','Consultando comprobantes del grupo…');td.colSpan=13;wait.append(td);tr.after(wait);children=[wait];
-  try{
-   if(!loading)loading=(async()=>{const d=await(await request('bitacora',{id:r.id,format:'detalle'})).json();return [d.record,...d.related].filter(x=>x.groupId===r.groupId).sort((a,b)=>Number(a.kind!=='Ticket')-Number(b.kind!=='Ticket')||String(a.createdAt).localeCompare(String(b.createdAt))||a.page-b.page);})();
-   cached=await loading;show(cached);
-  }catch(e){if(open&&seq===logSeq&&wait.isConnected)td.textContent=e.message;loading=null;}
- },'outline sc-group-toggle');
- toggle.setAttribute('aria-expanded','false');wrap.append(toggle,node('small',count+' comprobantes'));cell.replaceChildren(wrap);
- const action=tr.lastElementChild;action.replaceChildren(btn('Ver ticket',()=>openDoc('bitacora',r)));
- if(r.kind!=='Ticket')action.firstElementChild.textContent='Ver comprobante';
+ wrap.append(node('strong',(other?other+' '+(other===1?'ticket':'tickets')+' + ':'')+valeCount+' '+(valeCount===1?'vale':'vales')),node('small',count+' páginas'));
+ cell.replaceChildren(wrap);
  return tr;
 }
 async function loadLog(){
@@ -100,13 +81,66 @@ $('doc-zoom-out').addEventListener('click',()=>{docZoom=Math.max(.25,docZoom/1.2
 $('doc-zoom-in').addEventListener('click',()=>{docZoom=Math.min(5,docZoom*1.25);resizeDoc();});
 $('doc-fit').addEventListener('click',()=>{docFit=true;docZoom=1;resizeDoc();});
 function clearImage(){docZoom=1;docFit=false;$('doc-tools').hidden=true;$('doc-viewport').scrollTop=0;$('doc-viewport').scrollLeft=0;if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl='';$('doc-image').removeAttribute('src');$('doc-image').hidden=true;}
-async function openDoc(mode,r){const seq=++docSeq;active={mode,id:r.id,name:r.name||'documento'};clearImage();$('doc-title').textContent=r.kind||'Comprobante';$('doc-info').textContent=r.folio?'Folio '+r.folio:'';$('doc-status').textContent='Cargando imagen…';$('doc-download').disabled=true;if(logEnabled)$('doc-log').hidden=true;if(!$('document').open)$('document').showModal();
- try{const b=await(await request(mode,{id:r.id,format:'imagen'})).blob();if(seq!==docSeq)return;previewUrl=URL.createObjectURL(b);$('doc-image').src=previewUrl;$('doc-image').hidden=false;$('doc-tools').hidden=false;resizeDoc();$('doc-download').disabled=false;$('doc-status').textContent='';}catch(e){if(seq===docSeq)$('doc-status').textContent=e.message;}
- if(mode!=='bitacora'||seq!==docSeq)return;
- try{const d=await(await request('bitacora',{id:r.id,format:'detalle'})).json();if(seq!==docSeq)return;const x=d.record;active.name=x.name||'documento';$('doc-info').textContent=[x.folio,x.clientNo,x.client,x.station,x.scanDate?'Fecha comprobante: '+x.scanDate:'',x.date?'Venta: '+x.date:'',x.status,money(x.amount),x.warning].filter(Boolean).join(' · ');$('doc-log').hidden=false;$('edit-status').textContent='';$('related').replaceChildren();for(const item of d.related)$('related').append(btn(item.kind+' · '+(item.folio||'Sin folio')+' · Pág. '+item.page,()=>openDoc('bitacora',item)));if(!d.related.length)$('related').append(node('span','Sin documentos relacionados.'));for(const key of ['type','kind','folio','client','station','date']){const el=$('edit').elements[key];el.value=x[key]||'';el.disabled=!!x.groupId&&['type','kind'].includes(key)||key==='client'&&!!x.clientNo;}$('ocr').textContent=x.ocr||'Sin texto reconocido';$('history').textContent=(x.history||[]).map(v=>[v.at,'Usuario #'+v.by,v.folio,v.client,v.station,v.date,v.status].join(' | ')).join('\n')||'Sin cambios';}catch(e){if(seq===docSeq)$('doc-status').textContent=e.message;}
+let docPages=[],docPage=0,docAnchor=null,downloadBusy=false;
+function downloadMenu(open){$('download-menu').hidden=!open;$('doc-download').setAttribute('aria-expanded',String(open));}
+function updatePageNav(){
+ $('doc-pages').hidden=docPages.length<=1;
+ $('doc-prev').disabled=docPage<=0;
+ $('doc-next').disabled=docPage>=docPages.length-1;
+ $('doc-page').textContent='Página '+(docPage+1)+' de '+docPages.length;
 }
-$('doc-close').addEventListener('click',()=>$('document').close());$('document').addEventListener('close',()=>{docSeq++;active=null;clearImage();});
-$('doc-download').addEventListener('click',async()=>{const a=active;if(!a)return;try{const b=await(await request(a.mode,{id:a.id,format:'original'})).blob(),url=URL.createObjectURL(b),link=node('a');link.href=url;link.download=a.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){$('doc-status').textContent=e.message;}});
+async function openDoc(mode,r){
+ const seq=++docSeq;active=null;docPages=[];docPage=0;docAnchor={mode,id:r.id};clearImage();downloadMenu(false);
+ $('doc-pages').hidden=true;$('doc-download').disabled=true;$('doc-title').textContent='Comprobante';$('doc-info').textContent='';$('doc-status').textContent='Consultando páginas…';if(logEnabled)$('doc-log').hidden=true;
+ if(!$('document').open)$('document').showModal();
+ try{
+  const data=await(await request(mode,{id:r.id,format:'paginas'})).json();
+  if(seq!==docSeq)return;
+  docPages=data.pages;if(!docPages?.length)throw Error('No hay páginas en este comprobante.');
+  // Clicking an individual row opens its own page; the grouped row opens the ticket first.
+  const index=docPages.findIndex(x=>x.id===r.id);await showDocPage(Math.max(0,index));
+ }catch(e){if(seq===docSeq)$('doc-status').textContent=e.message;}
+}
+async function showDocPage(index){
+ if(!docAnchor||index<0||index>=docPages.length)return;
+ const seq=++docSeq,mode=docAnchor.mode,r=docPages[index];docPage=index;
+ active={mode,id:r.id,name:r.name||'documento',ext:r.ext};clearImage();downloadMenu(false);updatePageNav();
+ $('doc-title').textContent=docPages.length>1?'Comprobante · '+docPages.length+' páginas':r.kind||'Comprobante';
+ $('doc-info').textContent=[r.kind,r.folio?'Folio '+r.folio:'',r.clientNo,r.client,r.station,r.scanDate].filter(Boolean).join(' · ');
+ $('doc-status').textContent='Cargando página…';$('doc-download').disabled=true;if(logEnabled)$('doc-log').hidden=true;
+ try{
+  const blob=await(await request(mode,{id:r.id,format:'imagen'})).blob();if(seq!==docSeq)return;
+  previewUrl=URL.createObjectURL(blob);$('doc-image').src=previewUrl;$('doc-image').hidden=false;$('doc-tools').hidden=false;resizeDoc();$('doc-download').disabled=downloadBusy;$('doc-status').textContent='';
+ }catch(e){if(seq===docSeq){$('doc-status').textContent=e.message;$('doc-download').disabled=downloadBusy;}}
+ if(mode!=='bitacora'||seq!==docSeq)return;
+ try{
+  const d=await(await request(mode,{id:r.id,format:'detalle'})).json();if(seq!==docSeq)return;
+  const x=d.record;active.name=x.name||'documento';$('doc-info').textContent=[x.kind,x.folio,x.clientNo,x.client,x.station,x.scanDate?'Fecha comprobante: '+x.scanDate:'',x.date?'Venta: '+x.date:'',x.status,money(x.amount),x.warning].filter(Boolean).join(' · ');
+  $('doc-log').hidden=false;$('edit-status').textContent='';
+  for(const key of ['type','kind','folio','client','station','date']){const el=$('edit').elements[key];el.value=x[key]||'';el.disabled=!!x.groupId&&['type','kind'].includes(key)||key==='client'&&!!x.clientNo;}
+  $('ocr').textContent=x.ocr||'Sin texto reconocido';$('history').textContent=(x.history||[]).map(v=>[v.at,'Usuario #'+v.by,v.folio,v.client,v.station,v.date,v.status].join(' | ')).join('\n')||'Sin cambios';
+ }catch(e){if(seq===docSeq)$('doc-status').textContent=e.message;}
+}
+$('doc-prev').addEventListener('click',()=>showDocPage(docPage-1));
+$('doc-next').addEventListener('click',()=>showDocPage(docPage+1));
+$('doc-close').addEventListener('click',()=>$('document').close());
+$('document').addEventListener('close',()=>{docSeq++;active=null;docAnchor=null;docPages=[];clearImage();downloadMenu(false);});
+$('doc-download').addEventListener('click',()=>downloadMenu($('download-menu').hidden));
+async function downloadDoc(format){
+ const a=active,anchor=docAnchor,index=docPage,seq=docSeq;
+ if(!a||!anchor||downloadBusy)return;
+ downloadBusy=true;downloadMenu(false);$('doc-download').disabled=true;$('doc-status').textContent='Preparando descarga…';
+ try{
+  const r=await request(a.mode,{id:format==='pdf'?anchor.id:a.id,format}),blob=await r.blob(),url=URL.createObjectURL(blob),link=node('a');
+  const stem='ARY-'+anchor.id.slice(0,8);
+  link.href=url;link.download=format==='pdf'?stem+'.pdf':format==='original'?a.name:stem+'-pagina-'+(index+1)+(a.ext==='jpg'?'.jpg':'.png');
+  link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);if(seq===docSeq)$('doc-status').textContent='';
+ }catch(e){if(seq===docSeq)$('doc-status').textContent=e.message;}
+ finally{downloadBusy=false;if(active&&$('document').open)$('doc-download').disabled=false;}
+}
+$('download-pdf').addEventListener('click',()=>downloadDoc('pdf'));
+$('download-image').addEventListener('click',()=>downloadDoc('imagen'));
+$('download-original').addEventListener('click',()=>downloadDoc('original'));
 if(logEnabled)$('edit').addEventListener('submit',async e=>{e.preventDefault();const a=active;if(!a||a.mode!=='bitacora')return;const keys=['type','kind','folio','client','station','date'],data=Object.fromEntries(keys.map(k=>[k,e.target.elements[k].value]));const button=e.target.querySelector('button[type=submit]');button.disabled=true;try{const r=await(await request('bitacora',{id:a.id},{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json();loadLog();if(folderEnabled)loadFolders();if(active?.id===a.id&&active.mode==='bitacora'){await openDoc('bitacora',r);if(active?.id===a.id)$('edit-status').textContent='Cambios guardados.';}}catch(e){if(active?.id===a.id)$('edit-status').textContent=e.message;}finally{button.disabled=false;}});
 window.addEventListener('ary-scanner-tab',e=>{if(e.detail?.id==='scanner-carpetas')loadFolders();if(e.detail?.id==='scanner-bitacora')loadLog();});
 function refreshSharedFolders(){if(folderVisible()&&!document.hidden&&!$('document').open&&document.activeElement!==$('folder-search'))loadFolders(true);}

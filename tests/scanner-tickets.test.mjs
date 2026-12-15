@@ -221,5 +221,18 @@ test('bitácora ordena columnas con lista blanca y pagina grupos completos',asyn
  assert.match(source,/WHERE \[groupRank\]=1 ORDER BY/);
  assert.match(source,/WHEN GrupoId IS NULL THEN 'D:'/);
  assert.match(read('src/components/ScannerConsultas.astro'),/data-log-sort=\{c\.key\}/);
- assert.match(read('public/ary-scanner-consultas.js'),/x\.groupId===r\.groupId/);
+ assert.match(read('src/lib/scanner.mjs'),/WHERE GrupoId=@group/);
+});
+
+test('visor y PDF multipágina conservan grupo y orden ticket primero',async()=>{
+ const {buildScannerPdf}=await import('../src/lib/scanner.mjs');
+ const {PDFDocument}=await import('pdf-lib');
+ const {default:sharp}=await import('sharp');
+ const png=await sharp({create:{width:20,height:30,channels:3,background:'white'}}).png().toBuffer();
+ const pdf=await PDFDocument.load(await buildScannerPdf([png,png,png]));
+ assert.equal(pdf.getPageCount(),3);
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ for(const mode of ['carpetas','bitacora'])assert.match(read('src/pages/modulos/scanner-tickets/api/'+mode+'.js'),/downloadGroupPdf\(id\)/);
+ assert.match(read('public/ary-scanner-consultas.js'),/Página '\+\(docPage\+1\)\+' de '/);
+ assert.match(read('src/components/ScannerConsultas.astro'),/PDF · Todas las páginas/);
 });

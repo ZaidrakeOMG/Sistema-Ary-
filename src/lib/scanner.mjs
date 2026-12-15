@@ -216,6 +216,44 @@ export async function edit(id,input,user){return exclusive(async()=>{const p=awa
 export async function download(id,original){const r=await read(await pool(),id);const bytes=await fs.readFile(file(original?r.original:r.file));return {bytes,type:original?'application/octet-stream':r.ext==='jpg'?'image/jpeg':'image/png',name:r.name||'documento'};}
 
 
+
+async function documentPages(id){
+ const p=await pool(),r=await read(p,id);
+ if(!r.groupId)return [r];
+ const result=await p.request().input('group',sql.UniqueIdentifier,r.groupId).query('SELECT TOP (1001) '+columns+" FROM dbo.ScannerDocumentos WHERE GrupoId=@group ORDER BY CASE WHEN Documento=N'Ticket' THEN 0 ELSE 1 END,CreadoUtc,Pagina,Id");
+ if(result.recordset.length>1000)throw error(413,'El grupo supera las 1000 páginas permitidas.');
+ return result.recordset.map(hydrate);
+}
+export async function groupPages(id){
+ const rows=await documentPages(id);
+ return {pages:rows.map(r=>({id:r.id,kind:r.kind,folio:r.folio,groupId:r.groupId,name:r.name,ext:r.ext,clientNo:r.clientNo,client:r.client,station:r.station,scanDate:r.scanDate}))};
+}
+export async function buildScannerPdf(images){
+ const pdf=await PDFDocument.create();let bytesTotal=0;
+ for await(const bytes of images){
+  // Preserve pixel dimensions. High quality JPEG keeps large 600-dpi groups manageable.
+  const jpeg=await sharp(bytes,{limitInputPixels:50_000_000}).rotate().flatten({background:'#ffffff'}).jpeg({quality:96,chromaSubsampling:'4:4:4'}).toBuffer();
+  bytesTotal+=jpeg.length;if(bytesTotal>150*1024*1024)throw error(413,'El PDF supera el límite de exportación.');
+  const img=await pdf.embedJpg(jpeg);
+  const landscape=img.width>img.height,w=landscape?841.89:595.28,h=landscape?595.28:841.89;
+  const scale=Math.min((w-24)/img.width,(h-24)/img.height),iw=img.width*scale,ih=img.height*scale;
+  const page=pdf.addPage([w,h]);page.drawImage(img,{x:(w-iw)/2,y:(h-ih)/2,width:iw,height:ih});
+ }
+ if(!pdf.getPageCount())throw error(404,'No hay páginas para descargar.');
+ return await pdf.save();
+}
+let pdfExports=0;
+export async function downloadGroupPdf(id){
+ if(pdfExports>=2)throw error(503,'Hay otras exportaciones en curso. Intenta de nuevo.');
+ pdfExports++;
+ try{
+  const rows=await documentPages(id);
+  async function* images(){for(const r of rows){const bytes=await fs.readFile(file(r.file));if(bytes.length>max)throw error(413,'Una página supera el tamaño permitido.');yield bytes;}}
+  const bytes=await buildScannerPdf(images());
+  return {bytes,type:'application/pdf',name:'ARY-'+(rows[0].groupId||rows[0].id)+'.pdf'};
+ }finally{pdfExports--;}
+}
+
 // Consultas paginadas: no se exponen rutas del disco ni se cargan las imágenes en el listado.
 const browseColumns="CONVERT(varchar(36),Id) AS [id],Tipo AS [type],Documento AS [kind],Folio AS [folio],Cliente AS [client],NoCliente AS [clientNo],CONVERT(varchar(36),GrupoId) AS [groupId],Estacion AS [station],CONVERT(varchar(10),FechaVenta,23) AS [date],Estado AS [status],Importe AS [amount],NombreOriginal AS [name],Pagina AS [page],UsuarioId AS [userId],CONVERT(varchar(10),FechaArchivo,23) AS [archiveDate],CreadoUtc AS [createdAt]";
 function browseRow(r){return {...r,date:r.date||'',scanDate:r.archiveDate||scanDay(new Date(r.createdAt))};}
