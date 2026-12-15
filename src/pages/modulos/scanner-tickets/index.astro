@@ -26,7 +26,7 @@ const capture=canUse(user,moduleById('scanner-tickets')),folders=canUse(user,mod
 <a class="primary" href="/modulos/scanner-tickets/api/instalador" download="COMUNICAR_ESCANER_ARY.bat" id="scan-install">Instalar agente (primera vez)</a>
 <a class="primary" href="arys-canon://connect" id="scan-run" hidden>Ejecutar agente</a>
 <button type="button" class="outline" id="scan-reinstall" hidden>Instalar o reparar agente</button>
-<small>La primera vez abre el archivo descargado y acepta el permiso de administrador. Después, el agente inicia con Windows. Si se detiene, usa Ejecutar agente. Dirección: http://sistemaary:28080.</small>
+<small>La primera vez abre el archivo descargado y acepta el permiso de administrador. Después, el agente inicia sin consola al entrar a Windows. Si se detiene, usa Ejecutar agente. Dirección: https://sistemaary:28080.</small>
 </div>
 <button type="button" class="primary scan-big" id="scan-start" disabled>Escanear ticket</button>
 <label class="scan-alt">O importar PDF / imagen<input id="scan-file" type="file" accept=".pdf,.png,.jpg,.jpeg" disabled/></label>
