@@ -5,6 +5,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {PDFDocument} from 'pdf-lib';
 import sql from 'mssql';
+import sharp from 'sharp';
 import {db} from './auth.mjs';
 import {polarisConfig} from './flotillas.mjs';
 const exec=promisify(execFile), toolEnv=()=>Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|PATHEXT|SYSTEMROOT|WINDIR|SYSTEMDRIVE|TEMP|TMP|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|PROGRAMFILES|PROGRAMDATA|TESSDATA_PREFIX|LANG|LC_ALL)$/i.test(k))), max=25*1024*1024, hash=b=>createHash('sha256').update(b).digest('hex');
@@ -117,12 +118,32 @@ async function validate(r){r.status='Pendiente';r.amount=null;let msg='';
 let busy=false;
 async function exclusive(f){if(busy)throw error(429,'Hay otro escaneo en proceso. Reintenta.');busy=true;try{return await f();}finally{busy=false;}}
 async function body(req){const length=req.headers.get('content-length');if(length!==null&&(!/^\d+$/.test(length)||Number(length)>max))throw error(413,'Máximo 25 MB por archivo.');if(!req.body)throw error(400,'Archivo vacío.');const reader=req.body.getReader();let size=0,parts=[];try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max)throw error(413,'Máximo 25 MB por archivo.');parts.push(Buffer.from(value));}return Buffer.concat(parts);}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}}
+
+export function parseScanCrop(raw){
+ if(raw==null||raw==='')return null;
+ let v;try{v=JSON.parse(raw);}catch{throw error(400,'Recorte inválido.');}
+ if(!Array.isArray(v)||v.length!==4||v.some(n=>!Number.isSafeInteger(n)||n<0||n>100000)||v[2]<8||v[3]<8)throw error(400,'Recorte inválido.');
+ return {left:v[0],top:v[1],width:v[2],height:v[3]};
+}
+export async function croppedScan(bytes,crop){
+ if(!crop)return bytes;
+ try{
+  const img=sharp(bytes,{limitInputPixels:50_000_000,failOn:'error'}),meta=await img.metadata();
+  const rotated=[5,6,7,8].includes(meta.orientation),width=rotated?meta.height:meta.width,height=rotated?meta.width:meta.height;
+  if(crop.left+crop.width>width||crop.top+crop.height>height)throw error(400,'El recorte queda fuera de la imagen.');
+  const out=await img.rotate().extract(crop).png().toBuffer();
+  if(out.length>max)throw error(413,'El recorte supera 25 MiB.');
+  return out;
+ }catch(e){if(e.status)throw e;throw error(422,'No se pudo recortar la imagen. Revisa el comprobante.');}
+}
+
 export async function upload(req,q,user){return exclusive(async()=>{
  const p=await pool(),ids=groupIdentity(q),client=await findClient(q.clientNo),input=fields({type:q.type,kind:q.kind,client:client.name});
  const groupRows=(await p.request().input('group',sql.UniqueIdentifier,ids.groupId).query('SELECT '+columns+' FROM dbo.ScannerDocumentos WHERE GrupoId=@group ORDER BY Pagina,CreadoUtc')).recordset.map(hydrate);
  let anchor=checkGroup(groupRows,input,client,user,ids);
  const b=await body(req),ext=b.subarray(0,5).toString()==='%PDF-'?'pdf':b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png':b[0]===255&&b[1]===216&&b[2]===255?'jpg':'';
  if(!ext)throw error(400,'Solo PDF, PNG o JPG.');
+ const crop=parseScanCrop(q.crop);if(crop&&ext==='pdf')throw error(400,'El recorte se aplica a imágenes, no a PDF.');
  const batch=randomUUID(),work=file('temporales/'+batch),original='originales/'+batch+'.'+ext;
  await fs.mkdir(work,{recursive:true});const source=path.join(work,'original.'+ext);
  try{await fs.writeFile(source,b);let pages=[source];
@@ -141,8 +162,9 @@ export async function upload(req,q,user){return exclusive(async()=>{
   if(d.recordset.length){const prev=d.recordset[0];if(prev.groupId?.toLowerCase()===ids.groupId&&prev.captureId?.toLowerCase()===ids.captureId){duplicates++;continue;}throw error(409,'Este comprobante ya está registrado en otra captura. No se puede asociar automáticamente.');}
   if(seen.has(sha)){duplicates++;continue;}seen.add(sha);prepared.push({f,i,sha});
  }
- for(const {f,i,sha} of prepared){const bytes=await fs.readFile(f);
- const text=await recognize(f),r={...input,...text,...ids,id:randomUUID(),sha,ext:ext==='pdf'?'png':ext,original,name:clean(q.name,180),page:i+1,userId:user.id,clientNo:client.number,scanDate:scanDay()};r.station=detectStation(text.ocr);if(!r.folio)r.folio=text.ocr.match(/\bfolio\s*[:#.-]?\s*(\d{2,20})\b/i)?.[1]||'';await validate(r);r.file=groupedImagePath(r,anchor);
+ for(const {f,i,sha} of prepared){const bytes=await croppedScan(await fs.readFile(f),crop);
+ const ocrFile=crop?path.join(work,'recorte-'+i+'.png'):f;if(crop)await fs.writeFile(ocrFile,bytes);
+ const text=await recognize(ocrFile),r={...input,...text,...ids,id:randomUUID(),sha,ext:ext==='pdf'||crop?'png':ext,original,name:clean(q.name,180),page:i+1,userId:user.id,clientNo:client.number,scanDate:scanDay()};r.station=detectStation(text.ocr);if(!r.folio)r.folio=text.ocr.match(/\bfolio\s*[:#.-]?\s*(\d{2,20})\b/i)?.[1]||'';await validate(r);r.file=groupedImagePath(r,anchor);
  if(!added)await put(original,b);await put(r.file,bytes);await insert(p,r);if(!anchor)anchor=r;added++;}
  return {added,duplicates};
  }finally{await fs.rm(work,{recursive:true,force:true}).catch(()=>{});}

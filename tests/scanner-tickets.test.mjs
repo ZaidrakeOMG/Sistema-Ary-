@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {moduleById,canUse,canOpenModule,visibleModules} from '../src/lib/modules.mjs';
-import {fields,imagePath,validDate,clientNumber,scanDay,detectStation,groupIdentity,checkGroup,groupedImagePath,folderPath,logFilters,pageNumber,mergeClientFolders,folderPage,catalogDirectoryPaths,clientFolderPath} from '../src/lib/scanner.mjs';
+import {fields,imagePath,validDate,clientNumber,scanDay,detectStation,groupIdentity,checkGroup,groupedImagePath,folderPath,logFilters,pageNumber,mergeClientFolders,folderPage,catalogDirectoryPaths,clientFolderPath,parseScanCrop,croppedScan} from '../src/lib/scanner.mjs';
 test('scanner permission and classification',()=>{
  const m=moduleById('scanner-tickets');assert.ok(m);assert.equal(canUse({activo:true,apps:[]},m),false);assert.equal(canUse({activo:true,apps:[m.permission]},m),true);
  assert.equal(validDate('2026-02-30'),false);assert.throws(()=>fields({type:'unknown',kind:'Ticket'}));
@@ -84,4 +84,23 @@ test('se preparan directorios físicos de cada cliente en las tres categorías',
   assert.ok(imagePath({type,clientNo:401,client:'Cliente A',id:'abc',ext:'png'}).startsWith(folder+'/'));
  }
  assert.ok(catalogDirectoryPaths([{NoCliente:5,NombreCompleto:'../../x'}]).every(p=>!p.split('/').includes('..')));
+});
+
+test('recorte válido conserva resolución y rechaza coordenadas fuera de la imagen',async()=>{
+ const sharp=(await import('sharp')).default;
+ const original=await sharp({create:{width:200,height:300,channels:3,background:'white'}}).png().toBuffer();
+ assert.deepEqual(parseScanCrop('[20,30,80,140]'),{left:20,top:30,width:80,height:140});
+ const out=await croppedScan(original,parseScanCrop('[20,30,80,140]'));
+ const meta=await sharp(out).metadata();assert.equal(meta.width,80);assert.equal(meta.height,140);
+ assert.equal((await sharp(original).metadata()).height,300);
+ assert.throws(()=>parseScanCrop('[0,0,-5,100]'));
+ await assert.rejects(croppedScan(original,parseScanCrop('[190,0,80,100]')));
+});
+test('recorte de captura se envía como coordenadas con el archivo original',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const ui=read('public/ary-scan-capture.js'),lib=read('src/lib/scanner.mjs');
+ assert.match(ui,/q\.set\('crop',JSON\.stringify\(x\.crop\)\)/);
+ assert.match(ui,/body:x\.blob/);
+ assert.match(lib,/put\(original,b\)/);
+ assert.match(lib,/croppedScan\(await fs\.readFile\(f\),crop\)/);
 });
