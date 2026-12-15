@@ -120,3 +120,12 @@ test('preparación de Scanner se ejecuta automáticamente, valida base y reinten
  assert.equal(scannerMigrationSQL,readFileSync(new URL('../sql/scanner-tickets.sql',import.meta.url),'utf8'));
  assert.match(readFileSync(new URL('../scripts/start-all.mjs',import.meta.url),'utf8'),/await ensureScannerSchema\(scannerPool\)/);
 });
+
+test('las columnas del scanner delimitan alias reservados y distinguen etapas de guardado',()=>{
+ const source=readFileSync(new URL('../src/lib/scanner.mjs',import.meta.url),'utf8');
+ assert.match(source,/RutaImagen AS \[file\]/);
+ assert.doesNotMatch(source,/RutaImagen file[,"]/);
+ assert.match(source,/scannerStage\('consulta del grupo en SQL'/);
+ assert.match(source,/scannerStage\('insertar registro en SQL'/);
+ assert.match(source,/scannerStage\('guardar imagen del comprobante'/);
+});

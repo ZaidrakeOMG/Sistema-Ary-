@@ -1,6 +1,6 @@
 {
   "name": "sistema-ary",
-  "version": "0.2.65",
+  "version": "0.2.66",
   "private": true,
   "type": "module",
   "scripts": {
@@ -23,7 +23,8 @@
     "actualizar-chat": "node --env-file=.env scripts/actualizar-chat.mjs",
     "certificado-publico": "node scripts/exportar-certificado-publico.mjs",
     "instalar-scanner": "node --env-file=.env scripts/instalar-scanner.mjs",
-    "sincronizar-carpetas-scanner": "node --env-file=.env scripts/sincronizar-carpetas-scanner.mjs"
+    "sincronizar-carpetas-scanner": "node --env-file=.env scripts/sincronizar-carpetas-scanner.mjs",
+    "diagnosticar-scanner": "node --env-file=.env scripts/diagnosticar-scanner.mjs"
   },
   "dependencies": {
     "astro": "^5.16.0",
