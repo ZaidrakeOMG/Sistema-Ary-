@@ -23,10 +23,10 @@ const capture=canUse(user,moduleById('scanner-tickets')),folders=canUse(user,mod
 <div class="scan-connect" id="scan-connect">
 <strong>Comunicar escáner</strong>
 <p>Instala el agente una sola vez en la PC conectada al Canon. El instalador solicita autorización de Windows y configura el inicio automático en segundo plano.</p>
-<a class="primary" href="/modulos/scanner-tickets/api/instalador" download="COMUNICAR_ESCANER_ARY.bat" id="scan-install">Instalar agente (primera vez)</a>
+<a class="primary" href="/modulos/scanner-tickets/api/instalador" download="INSTALAR_CANON_ARY_0260.bat" id="scan-install">Instalar agente (primera vez)</a>
 <a class="primary" href="arys-canon://connect" id="scan-run" hidden>Ejecutar agente</a>
 <button type="button" class="outline" id="scan-reinstall" hidden>Instalar o reparar agente</button>
-<small>La primera vez abre el archivo descargado y acepta el permiso de administrador. Después, el agente inicia sin consola al entrar a Windows. Si se detiene, usa Ejecutar agente. Dirección: https://sistemaary:28080.</small>
+<small>La primera vez abre INSTALAR_CANON_ARY_0260.bat y acepta el permiso de administrador. Después, el agente inicia sin consola al entrar a Windows. Si se detiene, usa Ejecutar agente. Dirección: https://sistemaary:28080.</small>
 </div>
 <button type="button" class="primary scan-big" id="scan-start" disabled>Escanear ticket</button>
 <label class="scan-alt">O importar PDF / imagen<input id="scan-file" type="file" accept=".pdf,.png,.jpg,.jpeg" disabled/></label>

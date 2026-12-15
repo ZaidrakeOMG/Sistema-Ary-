@@ -2,7 +2,7 @@
 const $=id=>document.getElementById('scan-'+id);
 const api='/modulos/scanner-tickets/api/documentos',agent='http://127.0.0.1:8791';
 let client=null,seq=0,timer=null,busy=false,count=0,queue=[],selected=-1,groupId=null,startedSaving=false,checking=false,connected=false;
-const installKey='ary-canon-setup-v2';let setupRequested=false;
+const installKey='ary-canon-setup-v3';let setupRequested=false;
 try{setupRequested=localStorage.getItem(installKey)==='1';}catch{}
 function rememberSetup(){setupRequested=true;try{localStorage.setItem(installKey,'1');}catch{}}
 function installActions(){ $('install').hidden=setupRequested;$('run').hidden=!setupRequested;$('reinstall').hidden=!setupRequested; }
@@ -23,7 +23,7 @@ async function local(path,method='GET'){try{return await response(await fetch(ag
 async function checkDevice(){if(busy||checking)return;checking=true;buttons();try{$('device-status').textContent='Detectando Canon…';const d=await(await local('/status')).json();if(!d.name)throw Error('El agente no confirmó el Canon.');connected=true;if(d.installed===true)rememberSetup();$('device-status').textContent=d.name+' · conectado';}catch(e){connected=false;if(e.installed)rememberSetup();$('device-status').textContent=e.message;}finally{$('device-panel').dataset.connected=String(connected);$('connect').hidden=connected;installActions();checking=false;buttons();}}
 $('check').addEventListener('click',checkDevice);
 window.addEventListener('focus',()=>{if(!busy&&!checking)checkDevice();});
-$('install').addEventListener('click',()=>{rememberSetup();installActions();status('Abre COMUNICAR_ESCANER_ARY.bat desde Descargas, acepta el permiso de administrador y vuelve a esta pantalla.');});
+$('install').addEventListener('click',()=>{rememberSetup();installActions();status('Abre INSTALAR_CANON_ARY_0260.bat desde Descargas, acepta el permiso de administrador y vuelve a esta pantalla.');});
 $('run').addEventListener('click',()=>{status('Autoriza abrir el agente ARY si Windows o Chrome lo solicitan. Se comprobará la conexión automáticamente.');});
 $('reinstall').addEventListener('click',()=>{$('install').hidden=false;$('install').click();});
 installActions();

@@ -1,138 +1,124 @@
 @echo off
 setlocal DisableDelayedExpansion
+title Instalacion Canon ARY 0.2.60
 set "ARY_CANON_BAT=%~f0"
 set "ARY_CANON_ARGS=%~1"
-title Comunicar escaner - Sistema ARY
-powershell.exe -NoLogo -NoProfile -Command "$raw=[IO.File]::ReadAllText($env:ARY_CANON_BAT); $p=[regex]::Split($raw,'(?m)^# ARY_INSTALLER\r?$'); if($p.Length -ne 2){throw 'BAT incompleto'}; $b=[regex]::Split($p[1],'(?m)^# ARY_WORKER\r?$'); if($b.Length -ne 2){throw 'BAT incompleto'}; & ([scriptblock]::Create($b[0]))"
+echo === INSTALADOR CANON ARY 0.2.60 ===
+powershell.exe -NoLogo -NoProfile -Command "$ErrorActionPreference='Stop'; try { $s=[IO.File]::ReadAllText($env:ARY_CANON_BAT); $a=[regex]::Split($s,'(?m)^# ARY_INSTALLER\r?$'); $b=[regex]::Split($a[1],'(?m)^# ARY_WORKER\r?$'); if($a.Count -ne 2 -or $b.Count -ne 2){throw 'Archivo incompleto'}; & ([scriptblock]::Create($b[0])); exit 0 } catch { Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }"
 set "ARY_EXIT=%errorlevel%"
-if not "%ARY_EXIT%"=="0" echo No se completo la operacion. Revisa el mensaje anterior.
+if not "%ARY_EXIT%"=="0" echo ERROR: No se confirmo la operacion. Copia el mensaje de arriba.
 pause
 exit /b %ARY_EXIT%
 # ARY_INSTALLER
 $ErrorActionPreference='Stop'
 $mode=$env:ARY_CANON_ARGS
-if($mode -and $mode -notin @('/estado','/desinstalar','/instalar')){throw 'Opciones: /estado, /desinstalar, /instalar.'}
-$exe=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$wscript=Join-Path $env:SystemRoot 'System32\wscript.exe'
-$dir=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'SistemaARY-CanonAgent'
-$task='Sistema ARY - Agente Canon'
-$protocol='HKLM:\Software\Classes\arys-canon'
+if($mode -and $mode -notin @('/instalar','/estado','/desinstalar')){throw 'Opciones: /instalar, /estado, /desinstalar'}
 $origin='https://sistemaary:28080'
-$installVersion='0.2.59'
-$utf8=New-Object System.Text.UTF8Encoding($false)
+$installVersion='0.2.60'
+$dir=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'SistemaARY-CanonAgent'
 $worker=Join-Path $dir 'agente.ps1'
 $launcher=Join-Path $dir 'iniciar.vbs'
-$originPath=Join-Path $dir 'origin.txt'
-$versionPath=Join-Path $dir 'version.txt'
-$protocolCommand='"'+$wscript+'" //B //Nologo "'+$launcher+'" "%1"'
+$originFile=Join-Path $dir 'origin.txt'
+$versionFile=Join-Path $dir 'version.txt'
+$exe=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$wscript=Join-Path $env:SystemRoot 'System32\wscript.exe'
+$startup=Join-Path ([Environment]::GetFolderPath('CommonStartup')) 'Sistema ARY - Agente Canon.lnk'
+$protocol='HKLM:\Software\Classes\arys-canon'
+$task='Sistema ARY - Agente Canon'
+$command='"'+$wscript+'" //Nologo "'+$launcher+'"'
+$utf8=New-Object System.Text.UTF8Encoding($false)
 function Is-Admin {
- $p=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
- return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+ $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+ return ([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
-function Request-Local([string]$route,[bool]$withOrigin){
- $r=[Net.HttpWebRequest]::Create('http://127.0.0.1:8791'+$route);$r.Proxy=$null;$r.Timeout=7000;$r.ReadWriteTimeout=7000
+function Local-Request([string]$route,[bool]$withOrigin){
+ $r=[Net.HttpWebRequest]::Create('http://127.0.0.1:8791'+$route)
+ $r.Proxy=$null;$r.Timeout=3500;$r.ReadWriteTimeout=3500
  if($withOrigin){$r.Headers['Origin']=$origin;$r.Headers['X-ARY-Scanner']='1'}
- $resp=$r.GetResponse();try{$reader=New-Object IO.StreamReader($resp.GetResponseStream());try{return ($reader.ReadToEnd()|ConvertFrom-Json)}finally{$reader.Dispose()}}finally{$resp.Dispose()}
+ $response=$r.GetResponse()
+ try{$reader=New-Object IO.StreamReader($response.GetResponseStream());try{return ($reader.ReadToEnd()|ConvertFrom-Json)}finally{$reader.Dispose()}}finally{$response.Dispose()}
 }
 function Port-Open {
  $tcp=New-Object Net.Sockets.TcpClient
- try{$a=$tcp.BeginConnect('127.0.0.1',8791,$null,$null);if(-not $a.AsyncWaitHandle.WaitOne(500)){return $false};$tcp.EndConnect($a);return $true}catch{return $false}finally{$tcp.Close()}
+ try{$ar=$tcp.BeginConnect('127.0.0.1',8791,$null,$null);if(-not $ar.AsyncWaitHandle.WaitOne(300)){return $false};$tcp.EndConnect($ar);return $true}catch{return $false}finally{$tcp.Dispose()}
 }
-
+function Confirm-Local {
+ try{$h=Local-Request '/health' $false;return ($h.ok -eq $true -and $h.agent -eq 'Canon ARY')}catch{return $false}
+}
+function Current-Install {
+ try{return ((Test-Path -LiteralPath $worker) -and (Test-Path -LiteralPath $launcher) -and (Test-Path -LiteralPath $startup) -and ([IO.File]::ReadAllText($versionFile).Trim() -eq $installVersion) -and ([IO.File]::ReadAllText($originFile).Trim() -ceq $origin) -and ((Get-Item -LiteralPath (Join-Path $protocol 'shell\open\command')).GetValue('') -eq $command))}catch{return $false}
+}
+function Stop-InstalledWorker {
+ $old=Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+ if($old){Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue;Unregister-ScheduledTask -TaskName $task -Confirm:$false}
+ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object {$_.CommandLine -and $_.CommandLine.IndexOf(('"'+$worker+'"'),[StringComparison]::OrdinalIgnoreCase) -ge 0} | ForEach-Object {Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue}
+}
 function Register-CanonProtocol {
- if(Test-Path -LiteralPath $protocol){
-  $current=(Get-Item -LiteralPath $protocol).GetValue('')
-  if($current -ne 'URL:Sistema ARY Canon'){throw 'El protocolo arys-canon ya pertenece a otra aplicacion.'}
- }
+ if((Test-Path -LiteralPath $protocol) -and ((Get-Item -LiteralPath $protocol).GetValue('') -ne 'URL:Sistema ARY Canon')){throw 'El protocolo arys-canon pertenece a otra aplicacion.'}
  New-Item -Path $protocol -Force | Out-Null
  Set-Item -LiteralPath $protocol -Value 'URL:Sistema ARY Canon'
  New-ItemProperty -LiteralPath $protocol -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null
- $key=Join-Path $protocol 'shell\open\command'
- New-Item -Path $key -Force | Out-Null
- Set-Item -LiteralPath $key -Value $protocolCommand
-}
-function Has-CanonProtocol {
- try{return ((Get-Item -LiteralPath (Join-Path $protocol 'shell\open\command') -ErrorAction Stop).GetValue('') -eq $protocolCommand)}catch{return $false}
-}
-function Current-Install {
- try{return ((Test-Path -LiteralPath $launcher) -and (Test-Path -LiteralPath $worker) -and ([IO.File]::ReadAllText($originPath).Trim() -ceq $origin) -and ([IO.File]::ReadAllText($versionPath).Trim() -eq $installVersion) -and (Has-CanonProtocol))}catch{return $false}
-}
-function Stop-InstalledWorker {
- $existing=Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
- if($existing){Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue}
- Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf(('"'+$worker+'"'),[StringComparison]::OrdinalIgnoreCase) -ge 0 } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
- for($i=0;$i -lt 10 -and (Port-Open);$i++){Start-Sleep -Milliseconds 300}
+ New-Item -Path (Join-Path $protocol 'shell\open\command') -Force | Out-Null
+ Set-Item -LiteralPath (Join-Path $protocol 'shell\open\command') -Value $command
 }
 function Start-InteractiveAgent {
- if(-not (Port-Open)){Start-Process -FilePath $wscript -ArgumentList @('//B','//Nologo',('"'+$launcher+'"'))}
- for($i=0;$i -lt 20 -and -not (Port-Open);$i++){Start-Sleep -Milliseconds 500}
+ if(-not (Port-Open)){Start-Process -FilePath $wscript -ArgumentList @('//Nologo',('"'+$launcher+'"')) | Out-Null}
+ for($i=0;$i -lt 30 -and -not (Port-Open);$i++){Start-Sleep -Milliseconds 300}
+ if(-not (Confirm-Local)){throw 'El agente no responde en 8791. Revisa el registro de Windows en %LOCALAPPDATA%\ARY\CanonEquipo\agente.log.'}
+ Write-Host 'AGENTE ACTIVO EN SEGUNDO PLANO.' -ForegroundColor Green
+ try{$d=Local-Request '/status' $true;Write-Host ('Canon detectado: '+$d.name) -ForegroundColor Green}catch{Write-Host ('Agente activo, Canon no confirmado: '+$_.Exception.Message) -ForegroundColor Yellow}
 }
-function Confirm-Local {
- try{$h=Request-Local '/health' $false;return ($h.ok -eq $true -and $h.agent -eq 'Canon ARY')}catch{return $false}
-}
-
-Write-Host '=== COMUNICAR ESCANER | SISTEMA ARY ===' -ForegroundColor Cyan
 if($mode -eq '/estado'){
- try{$t=Get-ScheduledTask -TaskName $task -ErrorAction Stop;Write-Host ('Tarea Windows: '+$t.State)}catch{Write-Host 'No se pudo consultar la tarea.'}
- Write-Host ('Archivos instalados: '+(Test-Path -LiteralPath $worker))
- try{$h=Request-Local '/health' $false;Write-Host ('Agente local: '+$h.agent);$d=Request-Local '/status' $true;Write-Host ('Canon conectado: '+$d.name) -ForegroundColor Green}catch{Write-Host ('Conexion no confirmada: '+$_.Exception.Message) -ForegroundColor Yellow}
- Write-Host ('Registro: '+(Join-Path $env:LOCALAPPDATA 'ARY\CanonEquipo\agente.log'));exit 0
+ Write-Host ('Instalacion: '+(Current-Install))
+ Write-Host ('Carpeta: '+$dir)
+ Write-Host ('Inicio automatico: '+(Test-Path -LiteralPath $startup))
+ Write-Host ('Agente activo: '+(Confirm-Local))
+ try{$d=Local-Request '/status' $true;Write-Host ('Canon: '+$d.name)}catch{Write-Host $_.Exception.Message -ForegroundColor Yellow}
+ return
 }
-# Reuse the installed agent without elevation. A working legacy agent is not forcibly stopped.
-if($mode -ne '/desinstalar' -and (Current-Install)){
- Write-Host 'El agente ya esta instalado. No se requiere descargar ni instalar otra vez.'
- if(Confirm-Local){try{$d=Request-Local '/status' $true;Write-Host ('Canon conectado: '+$d.name) -ForegroundColor Green;exit 0}catch{Write-Host 'Agente activo. Revisa USB, WIA y que el origen autorizado sea HTTPS.' -ForegroundColor Yellow;exit 0}}
- if(Port-Open){throw 'El puerto 8791 esta ocupado por otro proceso. Solicita a TI revisar el agente anterior.'}
- if(-not (Is-Admin)){
-  Start-InteractiveAgent
-  if(Confirm-Local){Write-Host 'Agente iniciado en segundo plano. Regresa al portal.' -ForegroundColor Green;exit 0}
-  throw 'El agente no inicio. Revisa el registro local o solicita a TI revisar WIA.'
- }
-}
-if($mode -ne '/desinstalar' -and (Port-Open) -and -not (Test-Path -LiteralPath $worker)){
- if(Confirm-Local){throw 'Cierra la ventana del agente Canon temporal anterior y ejecuta este instalador otra vez para dejarlo en segundo plano con HTTPS.'}
- throw 'El puerto 8791 esta ocupado por otro proceso. Solicita a TI revisar el puerto; no se detendra ningun proceso automaticamente.'
+if($mode -ne '/desinstalar' -and (Current-Install) -and -not (Is-Admin)){
+ Start-InteractiveAgent
+ Write-Host 'Ya estaba instalado. No necesitas volver a ejecutar este BAT.' -ForegroundColor Green
+ return
 }
 if(-not (Is-Admin)){
- Write-Host 'Windows solicitara autorizacion de administrador para registrar el agente en este equipo.'
- # Only elevate installation; the worker runs in the user's interactive session with limited privileges.
- $file64=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($env:ARY_CANON_BAT))
+ if($mode -ne '/desinstalar' -and (Port-Open) -and -not (Test-Path -LiteralPath $worker)){throw 'Cierra primero el agente temporal anterior. No se detendran otros procesos.'}
+ Write-Host 'Acepta la autorizacion de administrador de Windows para instalar el agente.'
+ $path64=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($env:ARY_CANON_BAT))
  $action=if($mode -eq '/desinstalar'){'/desinstalar'}else{'/instalar'}
- $cmd='$env:ARY_CANON_BAT=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('''+$file64+''')); $env:ARY_CANON_ARGS='''+$action+'''; $raw=[IO.File]::ReadAllText($env:ARY_CANON_BAT); $p=[regex]::Split($raw,''(?m)^# ARY_INSTALLER\r?$''); $b=[regex]::Split($p[1],''(?m)^# ARY_WORKER\r?$''); try { & ([scriptblock]::Create($b[0])); exit 0 } catch { Write-Host $_.Exception.Message -ForegroundColor Red; Read-Host ''Presiona Enter''; exit 1 }'
- $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
- $process=Start-Process -FilePath $exe -ArgumentList @('-NoLogo','-NoProfile','-EncodedCommand',$encoded) -Verb RunAs -Wait -PassThru
- if($process.ExitCode -ne 0){throw ('Instalacion no completada. Codigo '+$process.ExitCode)}
- if($mode -eq '/desinstalar'){Write-Host 'Agente de equipo desinstalado.';exit 0}
- Write-Host 'Instalacion registrada. Comprobando el agente local...'
+ $child='$ErrorActionPreference=''Stop''; $env:ARY_CANON_BAT=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('''+$path64+''')); $env:ARY_CANON_ARGS='''+$action+'''; try { $s=[IO.File]::ReadAllText($env:ARY_CANON_BAT); $a=[regex]::Split($s,''(?m)^# ARY_INSTALLER\r?$''); $b=[regex]::Split($a[1],''(?m)^# ARY_WORKER\r?$''); if($a.Count -ne 2 -or $b.Count -ne 2){throw ''Archivo incompleto''}; & ([scriptblock]::Create($b[0])); exit 0 } catch { Write-Host $_.Exception.Message -ForegroundColor Red; Read-Host ''Presiona Enter''; exit 1 }'
+ $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($child))
+ $proc=Start-Process -FilePath $exe -ArgumentList @('-NoLogo','-NoProfile','-EncodedCommand',$encoded) -Verb RunAs -PassThru -Wait
+ if($proc.ExitCode -ne 0){throw ('La instalacion administrativa fallo. Codigo '+$proc.ExitCode)}
+ if($mode -eq '/desinstalar'){Write-Host 'Desinstalado.';return}
+ if(-not (Current-Install)){throw 'Windows no registro todos los archivos o el inicio automatico. No se completo la instalacion.'}
  Start-InteractiveAgent
- try{$h=Request-Local '/health' $false;Write-Host ('Agente activo: '+$h.agent);$d=Request-Local '/status' $true;Write-Host ('Canon conectado: '+$d.name) -ForegroundColor Green}catch{Write-Host 'Si el agente no aparece, cierra sesion de Windows y vuelve a entrar. Revisa USB y WIA.' -ForegroundColor Yellow}
- exit 0
+ Write-Host 'INSTALACION COMPLETA. Puedes cerrar esta ventana.' -ForegroundColor Green
+ return
 }
-# Administrative installation only. Do not start the WIA worker with an elevated token.
+# Administrative setup only. The scanner process runs with the signed-in user's permissions.
 if($mode -eq '/desinstalar'){
- if(Has-CanonProtocol){Remove-Item -LiteralPath $protocol -Recurse -Force}
- $existing=Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
- if($existing){Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue;Unregister-ScheduledTask -TaskName $task -Confirm:$false}
- # The launcher may have a child process. Stop only the installed worker, not other scanners or applications.
- Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf(('"'+$worker+'"'),[StringComparison]::OrdinalIgnoreCase) -ge 0 } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
- if(Test-Path -LiteralPath $dir){foreach($name in @('agente.ps1','iniciar.vbs','origin.txt','version.txt')){ $f=Join-Path $dir $name;if(Test-Path -LiteralPath $f){Remove-Item -LiteralPath $f -Force}};if(-not (Get-ChildItem -LiteralPath $dir -Force)){Remove-Item -LiteralPath $dir}}
- Write-Host 'Agente de equipo desinstalado. No se tocaron documentos, SQL, drivers o firewall.' -ForegroundColor Green;exit 0
+ Stop-InstalledWorker
+ if(Test-Path -LiteralPath $startup){Remove-Item -LiteralPath $startup -Force}
+ if((Test-Path -LiteralPath $protocol) -and (Get-Item -LiteralPath $protocol).GetValue('') -eq 'URL:Sistema ARY Canon'){Remove-Item -LiteralPath $protocol -Recurse -Force}
+ foreach($f in @($worker,$launcher,$originFile,$versionFile)){if(Test-Path -LiteralPath $f){Remove-Item -LiteralPath $f -Force}}
+ Write-Host 'Agente desinstalado. No se modificaron controladores, SQL ni firewall.'
+ return
 }
-$existing=Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
-if($existing -or (Test-Path -LiteralPath $worker)){Stop-InstalledWorker}
-if(Port-Open){throw 'El puerto 8791 esta ocupado. Cierra el agente temporal anterior y vuelve a ejecutar este instalador. No se detendran otros procesos.'}
+if(-not (Test-Path -LiteralPath $wscript)){throw 'Windows Script Host no esta disponible. Solicita a TI revisar los componentes de Windows.'}
+if((Test-Path -LiteralPath $protocol) -and ((Get-Item -LiteralPath $protocol).GetValue('') -ne 'URL:Sistema ARY Canon')){throw 'Conflicto con el protocolo de otra aplicacion.'}
+if(Test-Path -LiteralPath $worker){Stop-InstalledWorker}
+if(Port-Open){throw 'Puerto 8791 ocupado. Cierra el agente temporal anterior y vuelve a instalar.'}
 if(Test-Path -LiteralPath $dir){
- $unexpected=Get-ChildItem -LiteralPath $dir -Force | Where-Object {$_.Name -notin @('agente.ps1','iniciar.vbs','origin.txt','version.txt')}
- if($unexpected){throw 'La carpeta contiene archivos no reconocidos. Solicita a TI revisar la instalacion.'}
- Write-Host 'Actualizando la instalacion anterior y corrigiendo el origen HTTPS.'
+ $unknown=Get-ChildItem -LiteralPath $dir -Force | Where-Object {$_.Name -notin @('agente.ps1','iniciar.vbs','origin.txt','version.txt')}
+ if($unknown){throw 'Hay archivos no reconocidos en la carpeta. Solicita a TI revisarla.'}
 }
-$raw=[IO.File]::ReadAllText($env:ARY_CANON_BAT);$parts=[regex]::Split($raw,'(?m)^# ARY_WORKER\r?$')
-if($parts.Length -ne 2){throw 'Instalador incompleto.'}
+$raw=[IO.File]::ReadAllText($env:ARY_CANON_BAT)
+$parts=[regex]::Split($raw,'(?m)^# ARY_WORKER\r?$')
+if($parts.Count -ne 2){throw 'Archivo de agente incompleto'}
 [void][IO.Directory]::CreateDirectory($dir)
-# Program Files inherits administrator-write/user-read ACLs. No credentials are stored.
 [IO.File]::WriteAllText($worker,$parts[1],$utf8)
-[IO.File]::WriteAllText($originPath,$origin,$utf8)
-# WScript runs the worker without a console and waits so Task Scheduler can supervise it.
+[IO.File]::WriteAllText($originFile,$origin,$utf8)
 $vbs=@'
 Set shell = CreateObject("WScript.Shell")
 Set fs = CreateObject("Scripting.FileSystemObject")
@@ -142,21 +128,20 @@ cmd = Chr(34) & exe & Chr(34) & " -NoLogo -NoProfile -NonInteractive -STA -Windo
 WScript.Quit shell.Run(cmd, 0, True)
 '@
 [IO.File]::WriteAllText($launcher,$vbs,[Text.Encoding]::ASCII)
-$action=New-ScheduledTaskAction -Execute $wscript -Argument ('//B //Nologo "'+$launcher+'"') -WorkingDirectory $dir
-$trigger=New-ScheduledTaskTrigger -AtLogOn
-$principal=New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited
-$settings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Comunicacion USB Canon LiDE 300 con Sistema ARY. Solo loopback. Se ejecuta en sesion de usuario.' -Force | Out-Null
+$shell=New-Object -ComObject WScript.Shell
+$link=$shell.CreateShortcut($startup)
+$link.TargetPath=$wscript
+$link.Arguments='//Nologo "'+$launcher+'"'
+$link.WorkingDirectory=$dir
+$link.Description='Agente Canon Sistema ARY (inicio de sesion)'
+$link.Save()
 Register-CanonProtocol
-[IO.File]::WriteAllText($versionPath,$installVersion,$utf8)
-Write-Host ('Portal autorizado: '+$origin)
-Write-Host 'Inicio automatico registrado para los usuarios del equipo.' -ForegroundColor Green
-try{Start-ScheduledTask -TaskName $task}catch{Write-Host 'La tarea iniciara al cerrar sesion y volver a entrar.' -ForegroundColor Yellow}
-for($i=0;$i -lt 20 -and -not (Port-Open);$i++){Start-Sleep -Milliseconds 500}
-try{$h=Request-Local '/health' $false;Write-Host ('Agente activo: '+$h.agent) -ForegroundColor Green;$d=Request-Local '/status' $true;Write-Host ('Canon detectado: '+$d.name) -ForegroundColor Green}catch{Write-Host 'La tarea esta instalada; el escaner aun no se confirma. Cierra sesion y vuelve a entrar, o revisa el driver USB.' -ForegroundColor Yellow}
-Write-Host 'Puedes cerrar esta ventana. No se requiere abrir el BAT diariamente. Si se detiene, usa Ejecutar agente desde Sistema ARY.'
-Write-Host 'Consulta: COMUNICAR_ESCANER_ARY.bat /estado'
-Write-Host 'Desinstala: COMUNICAR_ESCANER_ARY.bat /desinstalar'
+[IO.File]::WriteAllText($versionFile,$installVersion,$utf8)
+if(-not (Current-Install)){throw 'No se pudo verificar la instalacion en Program Files y el inicio de Windows.'}
+Write-Host ('Archivos instalados: '+$dir) -ForegroundColor Green
+Write-Host ('Inicio automatico: '+$startup) -ForegroundColor Green
+Write-Host ('Origen: '+$origin) -ForegroundColor Green
+Write-Host 'Se iniciara sin consola en la sesion de Windows. Si abriste el BAT como administrador directamente, cierra sesion y vuelve a entrar para probarlo con permisos normales.'
 
 # ARY_WORKER
 $ErrorActionPreference = 'Stop'
