@@ -102,7 +102,7 @@ test('recorte de captura se envía como coordenadas con el archivo original',()=
  assert.match(ui,/q\.set\('crop',JSON\.stringify\(x\.crop\)\)/);
  assert.match(ui,/body:x\.blob/);
  assert.match(lib,/put\(original,b\)/);
- assert.match(lib,/croppedScan\(await fs\.readFile\(f\),crop\)/);
+ assert.match(lib,/raw=await fs\.readFile\(f\)/);assert.match(lib,/croppedScan\(raw,crop\)/);
 });
 
 test('preparación de Scanner se ejecuta automáticamente, valida base y reintenta si falla',async()=>{
@@ -205,7 +205,7 @@ test('nombre comercial de crédito conserva la llave histórica y fecha elegida 
  assert.match(read('sql/scanner-tickets.sql'),/ADD FechaArchivo date NULL/);
  assert.match(read('src/lib/scanner.mjs'),/scanDate:filingDate/);
  assert.match(read('src/lib/scanner.mjs'),/anchor\.scanDate!==filingDate/);
- assert.match(read('public/ary-scan-capture.js'),/archiveDate:\$\('date'\)\.value/);
+ assert.match(read('public/ary-scan-capture.js'),/q\.set\('archiveDate',\$\('date'\)\.value\)/);
  assert.match(read('src/pages/modulos/scanner-tickets/index.astro'),/value="ARY Vales">Ary Vales Credito/);
 });
 

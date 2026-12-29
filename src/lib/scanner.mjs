@@ -6,6 +6,7 @@ import {promisify} from 'node:util';
 import {PDFDocument} from 'pdf-lib';
 import sql from 'mssql';
 import sharp from 'sharp';
+import {analyzePage,documentImage,documentLabel} from './scanner-ocr.mjs';
 import {db} from './auth.mjs';
 import {ensureScannerSchema} from './scanner-schema.mjs';
 import {polarisConfig} from './flotillas.mjs';
@@ -65,13 +66,13 @@ export async function list(){const p=await pool(),r=await p.request().query('SEL
 const uuid=v=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 
 export function groupIdentity(q){if(!uuid(q.groupId)||!uuid(q.captureId))throw error(400,'Grupo de escaneo inválido. Actualiza la página.');return {groupId:q.groupId.toLowerCase(),captureId:q.captureId.toLowerCase()};}
-export function checkGroup(rows,input,client,user,ids){
+export function checkGroup(rows,input,client,user,ids,multiple=false){
  if(rows.some(r=>r.userId!==user.id||r.clientNo!==client.number||r.type!==input.type))throw error(409,'El grupo pertenece a otra captura. Inicia un grupo nuevo.');
- if(rows.some(r=>r.captureId===ids.captureId&&r.kind!==input.kind))throw error(409,'El tipo de documento de esta captura ya fue registrado.');
- const ticket=rows.find(r=>r.kind==='Ticket');
+ if(!multiple&&rows.some(r=>r.captureId===ids.captureId&&r.kind!==input.kind))throw error(409,'El tipo de documento de esta captura ya fue registrado.');
+ const ticket=rows.find(r=>r.kind==='Ticket')||(multiple?rows[0]:null);
  if(ticket&&input.station&&stationKey(ticket.station)!==input.station)throw error(409,'El ticket del grupo pertenece a otra estación.');
- if(input.kind==='Vale'&&!ticket)throw error(409,'Guarda primero el ticket del grupo.');
- if(input.kind==='Ticket'&&ticket&&ticket.captureId!==ids.captureId)throw error(409,'Este grupo ya tiene un ticket. Inicia otro grupo.');
+ if(!multiple&&input.kind==='Vale'&&!ticket)throw error(409,'Guarda primero el ticket del grupo.');
+ if(!multiple&&input.kind==='Ticket'&&ticket&&ticket.captureId!==ids.captureId)throw error(409,'Este grupo ya tiene un ticket. Inicia otro grupo.');
  return ticket||null;
 }
 export function groupedImagePath(r,anchor){
@@ -82,7 +83,7 @@ export function groupedImagePath(r,anchor){
 async function read(p,id){if(!uuid(id))throw error(404,'Documento no encontrado.');const q=await p.request().input('id',sql.UniqueIdentifier,id).query('SELECT '+columns+' FROM dbo.ScannerDocumentos WHERE Id=@id');const r=hydrate(q.recordset[0]);if(!r)throw error(404,'Documento no encontrado.');return r;}
 function bind(req,r){return req.input('id',sql.UniqueIdentifier,r.id).input('type',sql.NVarChar(30),r.type).input('kind',sql.NVarChar(10),r.kind).input('folio',sql.NVarChar(100),r.folio).input('client',sql.NVarChar(150),r.client).input('station',sql.NVarChar(100),r.station).input('date',sql.Date,r.date?new Date(r.date+'T00:00:00Z'):null).input('status',sql.NVarChar(15),r.status).input('amount',sql.Decimal(18,2),r.amount).input('file',sql.NVarChar(600),r.file).input('warning',sql.NVarChar(400),r.warning);}
 async function insert(p,r){await bind(p.request(),r).input('original',sql.NVarChar(600),r.original).input('sha',sql.Char(64),r.sha).input('name',sql.NVarChar(180),r.name).input('page',sql.Int,r.page).input('ext',sql.VarChar(3),r.ext).input('ocr',sql.NVarChar(sql.MAX),r.ocr).input('user',sql.Int,r.userId).input('clientNo',sql.Int,r.clientNo??null).input('group',sql.UniqueIdentifier,r.groupId).input('capture',sql.UniqueIdentifier,r.captureId).input('archiveDate',sql.Date,new Date(r.scanDate+'T00:00:00Z')).query('INSERT dbo.ScannerDocumentos(Id,Tipo,Documento,Folio,Cliente,NoCliente,GrupoId,CapturaId,Estacion,FechaVenta,Estado,Importe,RutaImagen,RutaOriginal,Huella,NombreOriginal,Pagina,Extension,TextoOCR,Aviso,UsuarioId,FechaArchivo) VALUES(@id,@type,@kind,@folio,@client,@clientNo,@group,@capture,@station,@date,@status,@amount,@file,@original,@sha,@name,@page,@ext,@ocr,@warning,@user,@archiveDate)');}
-async function recognize(f){try{const r=await exec(process.env.ARY_TESSERACT_PATH||'tesseract',[f,'stdout','-l','spa','--psm','6'],{timeout:60000,maxBuffer:1024*1024,windowsHide:true,env:toolEnv()});return {ocr:r.stdout.slice(0,12000),ocrWarning:''};}catch{return {ocr:'',ocrWarning:'OCR no disponible o ilegible. '};}}
+
 let polaris;
 
 const clientSQL='SELECT TOP (2) NoCliente, NombreCompleto FROM [Polaris].[dbo].[Clientes] WHERE NoCliente=@cliente';
@@ -171,45 +172,95 @@ export async function croppedScan(bytes,crop){
  }catch(e){if(e.status)throw e;throw error(422,'No se pudo recortar la imagen. Revisa el comprobante.');}
 }
 
-export async function upload(req,q,user){return exclusive(async()=>{
- const station=String(q.station??'').trim();
- if(!scannerStations.includes(station))throw error(400,'Selecciona una estación antes de guardar.');
- if(!allowedScannerStations(user).includes(station))throw error(403,'No tienes permiso para escanear en esta estación.');
- const p=await pool(),ids=groupIdentity(q),client=await findClient(q.clientNo),input=fields({type:q.type,kind:q.kind,client:client.name,station});
- const selectedStation=(await scannerStationCatalog()).stations.find(s=>s.key===station);
- const groupRows=await scannerStage('consulta del grupo en SQL',async()=> (await p.request().input('group',sql.UniqueIdentifier,ids.groupId).query('SELECT '+columns+' FROM dbo.ScannerDocumentos WHERE GrupoId=@group ORDER BY Pagina,CreadoUtc')).recordset.map(hydrate));
- let anchor=checkGroup(groupRows,input,client,user,ids);
- const filingDate=archiveDate(q.archiveDate,anchor?.scanDate||scanDay());
- if(anchor&&anchor.scanDate!==filingDate)throw error(409,'La fecha del grupo debe coincidir con la del ticket.');
- const b=await body(req),ext=b.subarray(0,5).toString()==='%PDF-'?'pdf':b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png':b[0]===255&&b[1]===216&&b[2]===255?'jpg':'';
- if(!ext)throw error(400,'Solo PDF, PNG o JPG.');
+function scanExt(b){return b.subarray(0,5).toString()==='%PDF-'?'pdf':b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'png':b[0]===255&&b[1]===216&&b[2]===255?'jpg':'';}
+async function withScanPages(b,q,fn){
+ const ext=scanExt(b);if(!ext)throw error(400,'Solo PDF, PNG o JPG.');
  const crop=parseScanCrop(q.crop);if(crop&&ext==='pdf')throw error(400,'El recorte se aplica a imágenes, no a PDF.');
  const batch=randomUUID(),work=file('temporales/'+batch),original='originales/'+batch+'.'+ext;
  await scannerStage('carpeta temporal',()=>fs.mkdir(work,{recursive:true}));const source=path.join(work,'original.'+ext);
  try{await scannerStage('escritura de captura temporal',()=>fs.writeFile(source,b));let pages=[source];
- if(ext==='pdf'){const doc=await PDFDocument.load(b).catch(()=>{throw error(400,'PDF inválido o protegido.');});const count=doc.getPageCount();if(count<1||count>50)throw error(400,'PDF de 1 a 50 páginas.');
- if(doc.getPages().some(pg=>{const {width,height}=pg.getSize();return width>1200||height>1200||width<1||height<1;}))throw error(400,'Tamaño de página PDF no admitido.');
- const gs=process.env.ARY_GHOSTSCRIPT_PATH;if(!gs||!path.isAbsolute(gs))throw error(503,'Configura Ghostscript en ARY_GHOSTSCRIPT_PATH.');
- try{await exec(gs,['-dSAFER','-dBATCH','-dNOPAUSE','-sDEVICE=pnggray','-r300','-sOutputFile='+path.join(work,'pagina-%03d.png'),source],{timeout:180000,maxBuffer:1024*1024,windowsHide:true,env:toolEnv()});}catch{throw error(422,'No se pudo convertir el PDF con Ghostscript.');}
- pages=(await fs.readdir(work)).filter(n=>/^pagina-\d+\.png$/.test(n)).sort().map(n=>path.join(work,n));if(pages.length!==count)throw error(422,'Conversión PDF incompleta.');}
- let added=0,duplicates=0;
- // Reject conflicting duplicates before writing any page of this upload.
- const prepared=[],seen=new Set();
- for(let i=0;i<pages.length;i++){
-  const f=pages[i],info=await fs.stat(f);if(info.size>max)throw error(413,'Imagen generada demasiado grande.');
-  const sha=hash(await fs.readFile(f));
-  const d=await scannerStage('verificación de duplicados en SQL',()=>p.request().input('type',sql.NVarChar(30),input.type).input('kind',sql.NVarChar(10),input.kind).input('sha',sql.Char(64),sha).query('SELECT TOP 1 CONVERT(varchar(36),GrupoId) AS [groupId],CONVERT(varchar(36),CapturaId) AS [captureId] FROM dbo.ScannerDocumentos WHERE Tipo=@type AND Documento=@kind AND Huella=@sha'));
-  if(d.recordset.length){const prev=d.recordset[0];if(prev.groupId?.toLowerCase()===ids.groupId&&prev.captureId?.toLowerCase()===ids.captureId){duplicates++;continue;}throw error(409,'Este comprobante ya está registrado en otra captura. No se puede asociar automáticamente.');}
-  if(seen.has(sha)){duplicates++;continue;}seen.add(sha);prepared.push({f,i,sha});
- }
- for(const {f,i,sha} of prepared){const bytes=await croppedScan(await fs.readFile(f),crop);
- const ocrFile=crop?path.join(work,'recorte-'+i+'.png'):f;if(crop)await fs.writeFile(ocrFile,bytes);
- const text=await recognize(ocrFile),r={...input,...text,...ids,id:randomUUID(),sha,ext:ext==='pdf'||crop?'png':ext,original,name:clean(q.name,180),page:i+1,userId:user.id,clientNo:client.number,scanDate:filingDate};r.station=station;const detected=detectStation(text.ocr);if(detected&&((stationKey(detected)&&stationKey(detected)!==station)||(selectedStation.noEs!=null&&/^\d+$/.test(detected)&&Number(detected)!==selectedStation.noEs)))r.ocrWarning=(r.ocrWarning||'')+'Estación OCR distinta a la seleccionada; revisar. ';if(!r.folio)r.folio=text.ocr.match(/\bfolio\s*[:#.-]?\s*(\d{2,20})\b/i)?.[1]||'';await validate(r,selectedStation);r.file=groupedImagePath(r,anchor);
- if(!added)await scannerStage('guardar archivo original',()=>put(original,b));await scannerStage('guardar imagen del comprobante',()=>put(r.file,bytes));await scannerStage('insertar registro en SQL',()=>insert(p,r));if(!anchor)anchor=r;added++;}
- return {added,duplicates};
+  if(ext==='pdf'){const doc=await PDFDocument.load(b).catch(()=>{throw error(400,'PDF inválido o protegido.');});const count=doc.getPageCount();if(count<1||count>50)throw error(400,'PDF de 1 a 50 páginas.');
+   if(doc.getPages().some(pg=>{const {width,height}=pg.getSize();return width>1200||height>1200||width<1||height<1;}))throw error(400,'Tamaño de página PDF no admitido.');
+   const gs=process.env.ARY_GHOSTSCRIPT_PATH;if(!gs||!path.isAbsolute(gs))throw error(503,'Configura Ghostscript en ARY_GHOSTSCRIPT_PATH.');
+   try{await exec(gs,['-dSAFER','-dBATCH','-dNOPAUSE','-sDEVICE=pnggray','-r300','-sOutputFile='+path.join(work,'pagina-%03d.png'),source],{timeout:180000,maxBuffer:1024*1024,windowsHide:true,env:toolEnv()});}catch{throw error(422,'No se pudo convertir el PDF con Ghostscript.');}
+   pages=(await fs.readdir(work)).filter(n=>/^pagina-\d+\.png$/.test(n)).sort().map(n=>path.join(work,n));if(pages.length!==count)throw error(422,'Conversión PDF incompleta.');
+  }
+  return await fn({pages,crop,work,ext,original});
  }finally{await fs.rm(work,{recursive:true,force:true}).catch(()=>{});}
+}
+function checkStation(q,user){
+ const station=String(q.station??'').trim();
+ if(!scannerStations.includes(station))throw error(400,'Selecciona una estación antes de guardar.');
+ if(!allowedScannerStations(user).includes(station))throw error(403,'No tienes permiso para escanear en esta estación.');
+ return station;
+}
+const OCR_TTL=30*60*1000,MAX_ANALYSIS=24,MAX_DOCUMENTS=100;
+const previews=new Map();
+const analysisKey=(b,q,user)=>hash(b)+':'+user.id+':'+q.station+':'+q.type+':'+q.kind+':'+(q.crop||'');
+function prunePreviews(){const now=Date.now();for(const [id,p] of previews)if(now-p.created>OCR_TTL)previews.delete(id);while(previews.size>=MAX_ANALYSIS)previews.delete(previews.keys().next().value);}
+export async function analyzeScan(req,q,user){return exclusive(async()=>{
+ checkStation(q,user);const input=fields({type:q.type,kind:q.kind,station:q.station}),b=await body(req);
+ const key=analysisKey(b,q,user);prunePreviews();
+ const prior=[...previews.entries()].find(([,p])=>p.key===key);if(prior)return publicAnalysis(prior[0],prior[1]);
+ const docs=await withScanPages(b,q,async({pages,crop,work})=>{
+  const out=[];for(let i=0;i<pages.length;i++){
+   const f=pages[i],raw=await fs.readFile(f);if(raw.length>max)throw error(413,'Imagen generada demasiado grande.');
+   const bytes=await croppedScan(raw,crop),result=await analyzePage(bytes,work,i,input.type,input.kind);
+   for(const doc of result)out.push({...doc,page:i+1,source:out.length});
+   if(out.length>MAX_DOCUMENTS)throw error(413,'Se detectaron más de 100 comprobantes. Divide el escaneo.');
+  }return out;
+ });
+ const id=randomUUID(),p={key,created:Date.now(),docs};previews.set(id,p);return publicAnalysis(id,p);
  });}
-export async function edit(id,input,user){return exclusive(async()=>{const p=await pool(),old=await read(p,id),r={...old,...fields(input)};if(old.clientNo){r.client=old.client;}if(old.groupId&&(r.type!==old.type||r.kind!==old.kind))throw error(400,'No se puede cambiar el tipo de un comprobante agrupado.');await validate(r);r.file=old.groupId?old.file:imagePath(r);const history=[...old.history,{at:new Date().toISOString(),by:user.id,type:old.type,kind:old.kind,folio:old.folio,client:old.client,station:old.station,date:old.date,status:old.status}];
+function publicAnalysis(id,p){return {analysisId:id,documents:p.docs.map(({source,page,folio,kind,warning,rect})=>({source,page,folio,kind,warning,rect}))};}
+export function parseManifest(raw,docs){
+ let values;try{values=JSON.parse(decodeURIComponent(raw||''));}catch{throw error(400,'Revisa los folios detectados antes de guardar.');}
+ if(!Array.isArray(values)||!values.length||values.length>MAX_DOCUMENTS)throw error(400,'Selecciona de 1 a 100 comprobantes.');
+ const seen=new Set(),out=[];
+ for(const v of values){
+  if(!Number.isInteger(v?.source)||!docs[v.source]||!['Ticket','Vale'].includes(v.kind)||typeof v.folio!=='string')throw error(400,'Comprobante inválido. Vuelve a analizar.');
+  const folio=v.folio.trim();if(!folio||folio.length>100||/[\x00-\x1f]/.test(folio))throw error(400,'Completa los folios antes de guardar.');
+  const key=v.kind+':'+folio.toUpperCase();if(seen.has(key))throw error(400,'Hay folios repetidos del mismo tipo. Revisa el escaneo.');seen.add(key);
+  const source=docs[v.source],manual=folio!==source.folio||v.kind!==source.kind;out.push({...source,folio,kind:v.kind,warning:[source.warning,manual?'Folio o tipo confirmado manualmente.':''].filter(Boolean).join(' ')});
+ }return out;
+}
+export async function upload(req,q,user){return exclusive(async()=>{
+ const station=checkStation(q,user);
+ const p=await pool(),ids=groupIdentity(q),client=await findClient(q.clientNo),input=fields({type:q.type,kind:q.kind,client:client.name,station});
+ const selectedStation=(await scannerStationCatalog()).stations.find(s=>s.key===station);
+ const groupRows=await scannerStage('consulta del grupo en SQL',async()=> (await p.request().input('group',sql.UniqueIdentifier,ids.groupId).query('SELECT '+columns+' FROM dbo.ScannerDocumentos WHERE GrupoId=@group ORDER BY Pagina,CreadoUtc')).recordset.map(hydrate));
+ let anchor=checkGroup(groupRows,input,client,user,ids,true);
+ const filingDate=archiveDate(q.archiveDate,anchor?.scanDate||scanDay());
+ if(anchor&&anchor.scanDate!==filingDate)throw error(409,'La fecha del grupo debe coincidir con la del ticket.');
+ const b=await body(req),preview=previews.get(req.headers.get('x-ary-analysis'));
+ if(!preview||preview.key!==analysisKey(b,q,user)||Date.now()-preview.created>OCR_TTL)throw error(409,'Análisis vencido o modificado. Vuelve a analizar antes de guardar.');
+ const docs=parseManifest(req.headers.get('x-ary-documents'),preview.docs);
+ return withScanPages(b,q,async({pages,crop,ext,original})=>{
+ const prepared=[],seen=new Set(),saved=[];let added=0,duplicates=0;
+ const pageCounts=new Map(),regionCounts=new Map();for(const d of docs){pageCounts.set(d.page,(pageCounts.get(d.page)||0)+1);const region=d.page+'|'+JSON.stringify(d.rect);regionCounts.set(region,(regionCounts.get(region)||0)+1);}
+ for(const [i,d] of docs.entries()){
+  const f=pages[d.page-1];if(!f)throw error(400,'Página inválida. Vuelve a analizar.');
+  const raw=await fs.readFile(f);if(raw.length>max)throw error(413,'Imagen generada demasiado grande.');
+  const bytes=await documentImage(await croppedScan(raw,crop),d.rect);
+  if(bytes.length>max)throw error(413,'El recorte supera 25 MiB.');
+  // Preserve legacy duplicate protection for single documents. Multiple folios on the
+  // same original page have independent stable fingerprints, even if they share the image.
+  const pageSha=hash(raw),region=JSON.stringify(d.rect),shared=regionCounts.get(d.page+'|'+region)>1,sha=pageCounts.get(d.page)===1&&!d.rect?pageSha:hash(Buffer.from(pageSha+'|'+region+(shared?'|'+d.kind+'|'+d.folio.toUpperCase():'')));
+  if(seen.has(sha))throw error(400,'Comprobante repetido en la selección.');seen.add(sha);
+  const check=await scannerStage('verificación de duplicados en SQL',()=>p.request().input('type',sql.NVarChar(30),input.type).input('kind',sql.NVarChar(10),d.kind).input('sha',sql.Char(64),sha).query('SELECT TOP 1 CONVERT(varchar(36),GrupoId) AS [groupId],CONVERT(varchar(36),CapturaId) AS [captureId] FROM dbo.ScannerDocumentos WHERE Tipo=@type AND Documento=@kind AND Huella=@sha'));
+  if(check.recordset.length){const prev=check.recordset[0];if(prev.groupId?.toLowerCase()===ids.groupId&&prev.captureId?.toLowerCase()===ids.captureId){duplicates++;saved.push({folio:d.folio,kind:d.kind,label:documentLabel(input.type,d.kind)});continue;}throw error(409,'Este comprobante ya está registrado en otra captura. No se puede asociar automáticamente.');}
+  prepared.push({d,i,sha,bytes});
+ }
+ for(const {d,i,sha,bytes} of prepared){
+  const r={...input,kind:d.kind,folio:d.folio,ocr:d.ocr||'',ocrWarning:d.warning?d.warning+' ':'',...ids,id:randomUUID(),sha,ext:ext==='pdf'||crop||d.rect?'png':ext,original,name:clean(q.name,180),page:i+1,userId:user.id,clientNo:client.number,scanDate:filingDate};r.station=station;
+  const detected=detectStation(r.ocr);if(detected&&((stationKey(detected)&&stationKey(detected)!==station)||(selectedStation?.noEs!=null&&/^\d+$/.test(detected)&&Number(detected)!==selectedStation.noEs)))r.ocrWarning+='Estación OCR distinta a la seleccionada; revisar. ';
+  await validate(r,selectedStation);r.file=groupedImagePath(r,anchor);
+  if(!added)await scannerStage('guardar archivo original',()=>put(original,b));await scannerStage('guardar imagen del comprobante',()=>put(r.file,bytes));await scannerStage('insertar registro en SQL',()=>insert(p,r));if(!anchor)anchor=r;added++;saved.push({folio:r.folio,kind:r.kind,label:documentLabel(r.type,r.kind)});
+ }
+ return {added,duplicates,documents:saved};
+ });
+ });}
+export async function edit(id,input,user){return exclusive(async()=>{const p=await pool(),old=await read(p,id),r={...old,...fields({...input,date:input.date??old.date})};if(old.clientNo){r.client=old.client;}if(old.groupId&&(r.type!==old.type||r.kind!==old.kind))throw error(400,'No se puede cambiar el tipo de un comprobante agrupado.');await validate(r);r.file=old.groupId?old.file:imagePath(r);const history=[...old.history,{at:new Date().toISOString(),by:user.id,type:old.type,kind:old.kind,folio:old.folio,client:old.client,station:old.station,date:old.date,status:old.status}];
  if(r.file!==old.file)await put(r.file,await fs.readFile(file(old.file)));
  await bind(p.request(),r).input('history',sql.NVarChar(sql.MAX),JSON.stringify(history)).input('user',sql.Int,user.id).query('UPDATE dbo.ScannerDocumentos SET Tipo=@type,Documento=@kind,Folio=@folio,Cliente=@client,Estacion=@station,FechaVenta=@date,Estado=@status,Importe=@amount,RutaImagen=@file,Aviso=@warning,Historial=@history,ModificadoPor=@user,ModificadoUtc=SYSUTCDATETIME() WHERE Id=@id');
  if(r.file!==old.file)await fs.unlink(file(old.file)).catch(()=>{});return visible(await read(p,id));});}
@@ -226,7 +277,7 @@ async function documentPages(id){
 }
 export async function groupPages(id){
  const rows=await documentPages(id);
- return {pages:rows.map(r=>({id:r.id,kind:r.kind,folio:r.folio,groupId:r.groupId,name:r.name,ext:r.ext,clientNo:r.clientNo,client:r.client,station:r.station,scanDate:r.scanDate}))};
+ return {pages:rows.map(r=>({id:r.id,type:r.type,kind:r.kind,folio:r.folio,groupId:r.groupId,name:r.name,ext:r.ext,clientNo:r.clientNo,client:r.client,station:r.station,scanDate:r.scanDate}))};
 }
 export async function buildScannerPdf(images){
  const pdf=await PDFDocument.create();let bytesTotal=0;
@@ -303,7 +354,15 @@ export async function queryLog(q){
    +'SELECT '+browseColumns+','+dateExpr+' AS [sortDate] FROM dbo.ScannerDocumentos'+clause+' ORDER BY '+sort.order+' OFFSET @offset ROWS FETCH NEXT 50 ROWS ONLY;';
  }
  const result=await req.query(statement);
- return {total:Number(result.recordsets[0][0].total),page:f.page,pageSize:50,grouped:sort.grouped,records:result.recordsets[1].map(r=>({...browseRow(r),documentCount:Number(r.documentCount||1),valeCount:Number(r.valeCount||0)}))};
+ const records=result.recordsets[1].map(r=>({...browseRow(r),documentCount:Number(r.documentCount||1),valeCount:Number(r.valeCount??(r.kind==='Vale'?1:0))}));
+ const groups=sort.grouped?records.filter(r=>r.groupId&&r.documentCount>1):[];
+ if(groups.length){
+  const memberReq=p.request(),params=groups.map((r,i)=>{memberReq.input('g'+i,sql.UniqueIdentifier,r.groupId);return '@g'+i;});
+  const members=await memberReq.query('SELECT CONVERT(varchar(36),GrupoId) groupId,Folio folio,Documento kind FROM dbo.ScannerDocumentos WHERE GrupoId IN ('+params.join(',')+') ORDER BY CreadoUtc,Pagina,Id');
+  const mapped=new Map();for(const row of members.recordset){const k=row.groupId.toLowerCase();if(!mapped.has(k))mapped.set(k,[]);mapped.get(k).push({folio:row.folio,kind:row.kind});}
+  for(const row of groups)row.folios=mapped.get(row.groupId.toLowerCase())||[];
+ }
+ return {total:Number(result.recordsets[0][0].total),page:f.page,pageSize:50,grouped:sort.grouped,records};
 }
 
 let clientCatalogCache=null,clientCatalogPending=null;
@@ -429,7 +488,7 @@ export async function browseFolders(raw,pageRaw,searchRaw){
  if(parts.length<5){
   result=await req.query(folderCTE+' SELECT '+key+' AS [key],MAX('+label+') AS [label],COUNT_BIG(*) AS [count] FROM F'+clause+filter+' GROUP BY '+key+' ORDER BY [label],[key] OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY');
  }else{
-  result=await req.query(folderCTE+" SELECT CONVERT(varchar(36),Id) AS [id],Documento AS [kind],Folio AS [folio],Pagina AS [page],NombreOriginal AS [name] FROM F"+clause+filter+" ORDER BY CASE WHEN Documento=N'Ticket' THEN 0 ELSE 1 END,CreadoUtc,Pagina,Id OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY");
+  result=await req.query(folderCTE+" SELECT CONVERT(varchar(36),Id) AS [id],Tipo AS [type],Documento AS [kind],Folio AS [folio],Pagina AS [page],NombreOriginal AS [name] FROM F"+clause+filter+" ORDER BY CASE WHEN Documento=N'Ticket' THEN 0 ELSE 1 END,CreadoUtc,Pagina,Id OFFSET @offset ROWS FETCH NEXT 61 ROWS ONLY");
  }
  return {page,more:result.recordset.length>60,folders:parts.length<5?result.recordset.slice(0,60):[],files:parts.length===5?result.recordset.slice(0,60):[]};
 }
