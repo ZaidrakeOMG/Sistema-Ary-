@@ -36,5 +36,6 @@ export function renderLegacy(html,m,user){
  result=result.replace(/<body(?:\s[^>]*)?>/i,tag=>tag.replace(/>$/,' data-ary-module="'+escapeHtml(m.id)+'">')+bar+resize+(wrapped?'<div id="ary-legacy-content">':''));
  if(wrapped)result=result.replace(/<\/body>/i,'</div></body>');
  if(user)result=result.replace(/<\/body>/i,'<script src="/ary-chat-notify.js" defer></script></body>');
+ if(canUse(user,modules.find(m=>m.id==='cobranza')))result=result.replace(/<\/body>/i,'<script src="/ary-cobranza-notify.js?v=1" data-user="'+Number(user.id)+'" defer></script></body>');
  return result;
 }

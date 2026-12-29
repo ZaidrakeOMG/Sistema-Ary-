@@ -6,6 +6,8 @@ export const modules = [
  {id:'auditoria-estacion',permission:'Check List',name:'Auditoría de estaciones',group:'Control',icon:'AU',description:'Evidencias, pendientes, aprobaciones y reportes.',env:'ARY_AUDITORIA_URL',fallback:'https://10.20.20.154:3888'},
  {id:'inventarios-combustible',permission:'Inventarios Combustible',name:'Inventarios de combustible',group:'Control',icon:'IN',description:'Existencias, compras, pipas y costos.',env:'ARY_INVENTARIOS_URL',fallback:'https://10.20.20.154:8090'},
  {id:'flotillas-vencimientos',permission:'Tarjetas por vencer',name:'Tarjetas de flotillas por vencer',group:'Control',icon:'TV',description:'Reporte de vencimientos de Polaris, solo lectura.'},
+ {id:'cobranza',permission:'Cobranza · Bitácoras',name:'Cobranza · Bitácoras',group:'Control',icon:'CO',description:'Importar el corte diario de saldos y consultar vencimientos.'},
+ {id:'cobranza-estadisticas',permission:'Cobranza · Estadísticas',name:'Cobranza · Estadísticas',group:'Control',icon:'CE',description:'Seguimiento de cargas diarias y accesos al portal.'},
  {id:'scanner-tickets',permission:'Scanner Tickets y Vales',name:'Scanner Tickets y Vales',adminName:'Scanner · Escanear y guardar',group:'Control',icon:'SC',description:'Captura continua de tickets y vales con Canon.'},
  {id:'scanner-carpetas',permission:'Carpetas Scanner',name:'Carpetas Scanner',adminName:'Scanner · Ver carpetas',parent:'scanner-tickets',group:'Control',icon:'SC',description:'Explorador de archivos y comprobantes; solo consulta.'},
  {id:'scanner-bitacora',permission:'Bitácora Scanner',name:'Bitácora Scanner',adminName:'Scanner · Ver bitácora',parent:'scanner-tickets',group:'Control',icon:'SC',description:'Consultar y corregir los comprobantes digitalizados.'},

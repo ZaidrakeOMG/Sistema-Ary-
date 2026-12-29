@@ -1,5 +1,6 @@
 import {login,setSession,sameOrigin,session} from '../../lib/auth.mjs';
 import pkg from '../../../package.json';
+import {recordPresence} from '../../lib/cobranza.mjs';
 import {EXAM_PATH} from '../../lib/modules.mjs';
 const attempts=new Map();
 const headers={'Cache-Control':'no-store','X-ARY-Login-Version':'3'};
@@ -21,6 +22,6 @@ export async function POST({request,cookies,redirect}){
  if(prev.count>=8)return fail('limite','Demasiados intentos. Intenta más tarde.',429);
  prev.count++;attempts.set(key,prev);
  try{const u=await login(email,pass);if(!u)return fail('datos','Correo o contraseña incorrectos, o cuenta inactiva.',401);
- attempts.delete(key);setSession(cookies,u);return json?Response.json({ok:true,redirect:'/'},{headers}):redirect('/login?check=1',303);
+ attempts.delete(key);setSession(cookies,u);try{await recordPresence(u,true);}catch(e){console.error('Cobranza: registro de acceso no disponible');}return json?Response.json({ok:true,redirect:'/'},{headers}):redirect('/login?check=1',303);
  }catch(e){console.error('Login SQL:',e.message);return fail('servicio','No se pudo conectar al servicio de autenticación.',503);}
 }

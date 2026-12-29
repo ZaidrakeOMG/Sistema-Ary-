@@ -1,0 +1,16 @@
+---
+import Shell from '../../../layouts/Shell.astro';
+import {canUse,moduleById} from '../../../lib/modules.mjs';
+const reports=canUse(Astro.locals.user,moduleById('cobranza'));
+---
+<Shell title="Cobranza · Estadísticas">
+ <link rel="stylesheet" href="/ary-cobranza.css?v=1"/>
+ <section class="cb" id="cb-stats-app">
+  <header class="cb-head"><div><h1>Estadísticas de cobranza</h1><p>Seguimiento de reportes diarios y accesos registrados al Sistema ARY.</p></div>{reports&&<a class="outline" href="/modulos/cobranza/">Bitácoras</a>}</header>
+  <div class="cb-panel cb-filters"><label>Desde<input type="date" id="cb-from"/></label><label>Hasta<input type="date" id="cb-to"/></label><button class="primary" type="button" id="cb-refresh">Consultar</button></div>
+  <p id="cb-stats-message" role="status"></p><div class="cb-kpis" id="cb-stats-kpis"></div>
+  <section class="cb-panel"><h2>Reportes por día</h2><div id="cb-chart" class="cb-chart"></div></section>
+  <section class="cb-panel"><h2>Seguimiento diario por colaborador</h2><p class="cb-muted">El acceso es una señal de presencia en ARY, no una medición de trabajo efectivo. No se registra actividad del teclado, pantalla ni otras aplicaciones.</p><div class="cb-scroll"><table><thead><tr><th>Fecha</th><th>Colaborador</th><th>Acceso registrado</th><th>Primer inicio de sesión</th><th>Primer acceso</th><th>Último acceso</th><th>Reportes</th><th>Corte del día</th><th>Última carga</th></tr></thead><tbody id="cb-stats-rows"></tbody></table></div></section>
+ </section>
+ <script is:inline src="/ary-cobranza-stats.js?v=1" defer></script>
+</Shell>

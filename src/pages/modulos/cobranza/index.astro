@@ -1,0 +1,22 @@
+---
+import Shell from '../../../layouts/Shell.astro';
+import {canUse,moduleById} from '../../../lib/modules.mjs';
+const stats=canUse(Astro.locals.user,moduleById('cobranza-estadisticas'));
+---
+<Shell title="Cobranza · Bitácoras">
+ <link rel="stylesheet" href="/ary-cobranza.css?v=1"/>
+ <section class="cb" id="cb-app">
+  <header class="cb-head"><div><h1>Bitácoras de cobranza</h1><p>Reporte detallado de saldos de crédito · Todas las estaciones</p></div><div class="cb-actions">{stats&&<a class="outline" href="/modulos/cobranza-estadisticas/">Estadísticas</a>}<button class="outline" id="cb-notif" type="button">Activar avisos</button></div></header>
+  <section class="cb-upload cb-panel" aria-label="Cargar reporte diario">
+   <div><h2>Cargar reporte diario</h2><p>Selecciona el PDF de Polaris. Se verifican fechas, documentos y saldos antes de guardar.</p></div>
+   <form id="cb-form"><label class="cb-file"><span>Archivo PDF</span><input type="file" id="cb-file" accept=".pdf,application/pdf" required/></label><button class="primary" id="cb-submit" type="submit">Importar reporte</button></form>
+   <p id="cb-message" role="status" aria-live="polite"></p>
+  </section>
+  <div class="cb-panel cb-snapshot"><div><label for="cb-history">Corte contable</label><select id="cb-history"><option value="">Último reporte</option></select></div><div id="cb-info">Cargando reportes…</div><a class="outline" id="cb-pdf" hidden>PDF original</a></div>
+  <div id="cb-kpis" class="cb-kpis" aria-live="polite"></div>
+  <div class="cb-panel cb-filters"><label>Estación<select id="cb-station"><option value="">Todas las estaciones</option></select></label><label>Estado<select id="cb-state"><option value="">Todos los documentos</option><option value="vencido">Vencidos</option><option value="hoy">Vencen hoy</option><option value="proximo">Próximos a vencer</option><option value="vigente">Vigentes</option><option value="sin_vencimiento">Sin vencimiento</option></select></label><label>Buscar cliente o factura<input type="search" id="cb-search" placeholder="Nombre, número, serie o folio"/></label><button type="button" class="outline" id="cb-clear">Limpiar filtros</button></div>
+  <div id="cb-tables" aria-live="polite"></div>
+  <p class="cb-muted">Los días positivos son vencidos; los negativos indican días restantes. Las notas y transacciones sin vencimiento se muestran por separado. Los importes corresponden al corte importado, no a una consulta en tiempo real.</p>
+ </section>
+ <script is:inline src="/ary-cobranza.js?v=1" defer></script>
+</Shell>
