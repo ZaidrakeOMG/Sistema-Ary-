@@ -1,8 +1,8 @@
-# Cobranza diaria — Sistema ARY
+# Cartera de clientes — Sistema ARY
 1. Realiza un respaldo de la base configurada como ARY_AUTH_DATABASE (por defecto ARY_SISTEMA).
 2. Ejecuta sql/cobranza.sql manualmente en esa base. El script es idempotente y no modifica tablas de otros módulos.
 3. Actualiza el repositorio, ejecuta npm install y npm run build, y reinicia el portal ARY con el procedimiento habitual. No es necesario un servicio adicional para importar PDF.
-4. En Usuarios y permisos, asigna **Cobranza · Bitácoras** a la colaboradora. Solo el Super Admin puede asignar o revocar **Cobranza · Estadísticas**. Un usuario con estadísticas no recibe acceso a los PDFs por defecto.
+4. En Usuarios y permisos, asigna **Cartera de clientes · Bitácoras** a la colaboradora. Solo el Super Admin puede asignar o revocar **Cartera de clientes · Estadísticas**. Un usuario con estadísticas no recibe acceso a los PDFs por defecto.
 5. Abran el portal usando su dirección HTTPS de confianza y activen las notificaciones con el botón Activar avisos. El portal muestra los avisos en pantalla y, si hay permiso y el portal está abierto en segundo plano, intenta generar avisos del navegador. No es Web Push: si se cierra el navegador/portal no se entregan avisos nuevos. Las políticas de Windows o el navegador pueden impedir avisos de escritorio.
 6. El umbral de próximos vencimientos es 15 días; puede cambiarse con COBRANZA_DIAS_AVISO=15 en el entorno (1 a 90 días) y reinicio.
 

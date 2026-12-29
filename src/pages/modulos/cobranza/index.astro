@@ -3,10 +3,10 @@ import Shell from '../../../layouts/Shell.astro';
 import {canUse,moduleById} from '../../../lib/modules.mjs';
 const stats=canUse(Astro.locals.user,moduleById('cobranza-estadisticas'));
 ---
-<Shell title="Cobranza · Bitácoras">
+<Shell title="Cartera de clientes · Bitácoras">
  <link rel="stylesheet" href="/ary-cobranza.css?v=1"/>
  <section class="cb" id="cb-app">
-  <header class="cb-head"><div><h1>Bitácoras de cobranza</h1><p>Reporte detallado de saldos de crédito · Todas las estaciones</p></div><div class="cb-actions">{stats&&<a class="outline" href="/modulos/cobranza-estadisticas/">Estadísticas</a>}<button class="outline" id="cb-notif" type="button">Activar avisos</button></div></header>
+  <header class="cb-head"><div><h1>Cartera de clientes</h1><p>Bitácoras · Reporte detallado de saldos de crédito · Todas las estaciones</p></div><div class="cb-actions">{stats&&<a class="outline" href="/modulos/cobranza-estadisticas/">Estadísticas</a>}<button class="outline" id="cb-notif" type="button">Activar avisos</button></div></header>
   <section class="cb-upload cb-panel" aria-label="Cargar reporte diario">
    <div><h2>Cargar reporte diario</h2><p>Selecciona el PDF de Polaris. Se verifican fechas, documentos y saldos antes de guardar.</p></div>
    <form id="cb-form"><label class="cb-file"><span>Archivo PDF</span><input type="file" id="cb-file" accept=".pdf,application/pdf" required/></label><button class="primary" id="cb-submit" type="submit">Importar reporte</button></form>
