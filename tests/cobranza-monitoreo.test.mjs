@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {monitoring,recordBitacoraConsultation,canMonitor} from '../src/lib/cobranza.mjs';
+import {GET as getMonitor} from '../src/pages/modulos/cobranza-monitoreo/api/resumen.js';
+import {GET as getStats} from '../src/pages/modulos/cobranza-estadisticas/api/resumen.js';
+import {GET as getReports} from '../src/pages/modulos/cobranza/api/reportes.js';
 const worker={id:7,activo:true,rol:'colaborador',apps:['Cobranza · Bitácoras']};
 function mockDb({installed=true}={}){
  const queries=[];
@@ -31,4 +34,25 @@ test('solo colaboradores asignados a Bitácoras generan conteo de consultas; el 
  const h=mockDb();await recordBitacoraConsultation({id:1,activo:true,apps:[]},h.provider);assert.equal(h.queries.length,0);
  await recordBitacoraConsultation(worker,h.provider);assert.equal(h.queries.length,1);assert.equal(h.queries[0].params.id,7);assert.match(h.queries[0].q,/consultas=consultas\+1/);assert.match(h.queries[0].q,/WHERE usuario_id=@id AND fecha=@fecha/);
  assert.equal(canMonitor(worker),false);assert.equal(canMonitor({activo:true,apps:['Cobranza · Monitoreo']}),true);
+});
+
+test('las tres rutas API rechazan URL directa sin permiso, incluso si se tiene otro permiso de Cartera',async()=>{
+ const paths=[['Cobranza · Bitácoras',getReports],['Cobranza · Estadísticas',getStats],['Cobranza · Monitoreo',getMonitor]];
+ // Un parámetro inválido permite confirmar autorización antes de llegar a SQL.
+ const url=new URL('http://127.0.0.1/modulos/cobranza/api/reportes?id=abc&desde=no&hasta=no');
+ for(const [permission] of paths){
+  const user={id:7,activo:true,rol:'colaborador',apps:[permission]};
+  for(const [required,handler] of paths){
+   const response=await handler({locals:{user},url});
+   assert.equal(response.status,permission===required?400:403);
+   if(permission!==required)assert.deepEqual(await response.json(),{error:'Acceso restringido'});
+  }
+ }
+ for(const user of [undefined,{id:7,activo:false,apps:paths.map(x=>x[0])},{id:7,activo:true,rol:'admin',apps:[]}]){
+  for(const [,handler] of paths)assert.equal((await handler({locals:{user},url})).status,403);
+ }
+ const user={id:7,activo:true,apps:['Cobranza · Monitoreo']};
+ assert.equal((await getMonitor({locals:{user},url})).status,400);
+ user.apps=[];
+ assert.equal((await getMonitor({locals:{user},url})).status,403);
 });

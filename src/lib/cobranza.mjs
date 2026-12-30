@@ -6,9 +6,9 @@ import {classify,daysDue,localDay,STATIONS,MAX_PDF_BYTES,parseCobranzaPdf} from 
 export const COBRANZA_PERMISSION='Cobranza · Bitácoras';
 export const STATS_PERMISSION='Cobranza · Estadísticas';
 export const MONITOR_PERMISSION='Cobranza · Monitoreo';
-export const canReports=user=>canUse(user,moduleById('cobranza'));
-export const canStats=user=>canUse(user,moduleById('cobranza-estadisticas'));
-export const canMonitor=user=>canUse(user,moduleById('cobranza-monitoreo'));
+export const canReports=user=>user?.activo===true&&canUse(user,moduleById('cobranza'));
+export const canStats=user=>user?.activo===true&&canUse(user,moduleById('cobranza-estadisticas'));
+export const canMonitor=user=>user?.activo===true&&canUse(user,moduleById('cobranza-monitoreo'));
 const assigned=u=>u?.activo&&Array.isArray(u.apps)&&u.apps.includes(COBRANZA_PERMISSION);
 export const threshold=()=>{const n=Number(process.env.COBRANZA_DIAS_AVISO??15);return Number.isInteger(n)&&n>=1&&n<=90?n:15;};
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
