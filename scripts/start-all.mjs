@@ -8,6 +8,7 @@ import {services,directory,root,integratedURL} from './services.mjs';
 import {checkDatabase,originalConfigCheck} from './check-databases.mjs';
 import {loadLocalTls,applyLocalTls} from './local-tls.mjs';
 import {internalMode,applyInternalMode} from './internal-mode.mjs';
+import {allowedOrigins} from '../src/lib/origin.mjs';
 import {db as scannerDatabase} from '../src/lib/auth.mjs';
 import {ensureScannerSchema} from '../src/lib/scanner-schema.mjs';
 const children=[];let closing=false;
@@ -21,7 +22,7 @@ const configs=[];
 try{
  await access(path.join(root,'dist/server/entry.mjs'));
  const internal=internalMode(process.argv.slice(2));
- if(internal){const adjusted=applyInternalMode(process.env,internal);delete process.env.SERVER_CERT_PATH;delete process.env.SERVER_KEY_PATH;Object.assign(process.env,adjusted);console.warn('ATENCION: modo HTTP interno SIN CIFRADO. TLS guardado sin cambios. Solo clientes directos de la subred /24 y nombre sistemaary.');}
+ if(internal){const adjusted=applyInternalMode(process.env,internal);delete process.env.SERVER_CERT_PATH;delete process.env.SERVER_KEY_PATH;Object.assign(process.env,adjusted);console.warn('ATENCION: modo HTTP interno SIN CIFRADO. TLS guardado sin cambios. Solo clientes directos de la subred /24, nombre sistemaary o IP del servidor.');}
  else process.env.ARY_INTERNAL_HTTP='false';
  const tls=internal?null:await loadLocalTls(root);
  if(tls){Object.assign(process.env,applyLocalTls(process.env,tls));console.log('HTTPS local habilitado; certificado vigente hasta '+tls.expires);}
@@ -63,7 +64,8 @@ try{
   const env={...process.env};for(const s of services)env[s.variable]=integratedURL(s);
   const portal=spawn(process.execPath,['./dist/server/entry.mjs'],{cwd:root,env,windowsHide:true,stdio:'inherit'});children.push(portal);portal.on('error',()=>stop(1));portal.on('exit',code=>stop(code||0));
   console.log('Sistema ARY: '+(env.ARY_PUBLIC_ORIGIN||'http://127.0.0.1:8788'));
+  if(allowedOrigins().length>1)console.log('Direcciones autorizadas: '+allowedOrigins().join(' | '));
   if(tls)console.log('Acceso cifrado local; los clientes deben confiar en el certificado emitido.');
-  if(internal)console.log('DNS interno requerido: sistemaary -> '+internal.bind+'. No se configuro DNS ni firewall.');
+  if(internal)console.log('DNS interno opcional para usar el nombre: sistemaary -> '+internal.bind+'. No se configuro DNS ni firewall.');
  }
 }catch(e){console.error(e.message);stop(1)}

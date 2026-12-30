@@ -1,7 +1,7 @@
 // Alternative proof for browsers that omit Origin or serialize it as "null".
 // Only the login route uses this proof; all other writes retain validOrigin.
 import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
-import {validOrigin} from './origin.mjs';
+import {validOrigin,configuredForRequest} from './origin.mjs';
 
 const tokenPattern=/^([a-f0-9]{64})\.(\d{10,13})\.([a-f0-9]{64})$/;
 const tokenCookie=secure=>secure?'__Host-ary_login_proof':'ary_login_proof';
@@ -29,6 +29,7 @@ export function loginFallbackCandidate(request,configured=process.env.ARY_PUBLIC
  // A foreign, explicit Origin is never overridden, even with a correct token.
  if(supplied!==null&&supplied!=='null')return false;
  try{
+  configured=configuredForRequest(request,configured);
   const target=new URL(request.url),expected=new URL(configured);
   if(!validOrigin(expected.origin,configured)||target.protocol!==expected.protocol)return false;
   // Astro may replace an unrecognized host in Request.url with localhost.
@@ -46,6 +47,7 @@ export function loginFallbackCandidate(request,configured=process.env.ARY_PUBLIC
 
 export function validLoginProof(request,cookies,received,configured=process.env.ARY_PUBLIC_ORIGIN,secure=process.env.ARY_SECURE_COOKIE!=='false',secret=process.env.ARY_SESSION_SECRET){
  if(!loginFallbackCandidate(request,configured))return false;
+ configured=configuredForRequest(request,configured);
  const stored=cookies.get(tokenCookie(secure))?.value;
  return currentToken(stored,secret,configured)&&currentToken(received,secret,configured)&&stored.length===received.length&&timingSafeEqual(Buffer.from(stored),Buffer.from(received));
 }

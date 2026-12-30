@@ -2,18 +2,19 @@ import { defineMiddleware } from 'astro:middleware';
 import {internalRequestAllowed} from './lib/internal-access.mjs';
 import { session,sameOrigin } from './lib/auth.mjs';
 import {loginFallbackCandidate} from './lib/login-origin.mjs';
+import {allowedOrigins} from './lib/origin.mjs';
 import { moduleById,canUse,canOpenModule,isAdmin,canManageUsers,EXAM_PATH } from './lib/modules.mjs';
 export const onRequest=defineMiddleware(async(ctx,next)=>{
  const path=ctx.url.pathname;
  if(process.env.ARY_INTERNAL_HTTP==='true'){
   let allowed=false;try{allowed=internalRequestAllowed(ctx.request,ctx.clientAddress,process.env.ARY_INTERNAL_BIND,Number(process.env.PORT));}catch{}
-  if(!allowed)return new Response('Acceso reservado al nombre sistemaary y a la red local autorizada.',{status:403,headers:{'Cache-Control':'no-store'}});
+  if(!allowed)return new Response('Acceso reservado a sistemaary o la IP autorizada y a la red local.',{status:403,headers:{'Cache-Control':'no-store'}});
  }
  if(!['GET','HEAD','OPTIONS'].includes(ctx.request.method)&&!sameOrigin(ctx.request)&&!(path==='/api/login'&&ctx.request.method==='POST'&&loginFallbackCandidate(ctx.request))){
   if(path==='/api/login'&&ctx.request.method==='POST'){
    const origin=ctx.request.headers.get('origin');
    const safeOrigin=value=>{if(value===null||value===undefined)return '(ausente)';if(value==='null')return '(nulo)';try{return new URL(value).origin;}catch{return '(formato inválido)';}};
-   console.warn('Login origen rechazado: recibido='+safeOrigin(origin)+'; configurado='+safeOrigin(process.env.ARY_PUBLIC_ORIGIN));
+   console.warn('Login origen rechazado: recibido='+safeOrigin(origin)+'; configurado='+allowedOrigins().join(', '));
    const json=(ctx.request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()==='application/json';
    if(json)return Response.json({error:'Origen no autorizado. Usa la dirección configurada de Sistema ARY.',code:'origen'},{status:403,headers:{'Cache-Control':'no-store'}});
    // Preserve the 403 security rejection even for the non-JavaScript fallback.

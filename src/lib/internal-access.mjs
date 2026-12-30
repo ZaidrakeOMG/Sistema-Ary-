@@ -19,5 +19,5 @@ export function internalRequestAllowed(request,address,bind,port){
  const headers=request.headers;
  if(['forwarded','x-forwarded-for','x-forwarded-host','x-forwarded-proto','x-forwarded-port'].some(k=>headers.has(k)))return false;
  const host=(headers.get('host')||'').toLowerCase();
- return host==='sistemaary:'+port;
+ return host==='sistemaary:'+port||host===bind+':'+port;
 }

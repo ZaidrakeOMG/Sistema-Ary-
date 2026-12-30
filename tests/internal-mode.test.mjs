@@ -33,3 +33,11 @@ test('custom high port is consistent and invalid ports fail closed',()=>{
  for(const p of ['80','8788','18090','65536','abc',''])assert.throws(()=>internalMode([...args,'--puerto-interno='+p],interfaces));
  assert.throws(()=>internalMode(['--puerto-interno=28081'],interfaces));
 });
+
+test('internal mode accepts its bound IP at the same port without accepting other hosts or subnets',()=>{
+ const req=(host)=>({headers:new Headers({host})});
+ assert.equal(internalRequestAllowed(req('10.20.20.154:28080'),'10.20.20.162','10.20.20.154',28080),true);
+ assert.equal(internalRequestAllowed(req('10.20.20.154:28080'),'10.20.21.162','10.20.20.154',28080),false);
+ assert.equal(internalRequestAllowed(req('10.20.20.155:28080'),'10.20.20.162','10.20.20.154',28080),false);
+ assert.equal(internalRequestAllowed(req('10.20.20.154:28081'),'10.20.20.162','10.20.20.154',28080),false);
+});

@@ -50,3 +50,18 @@ test('HTTPS uses a host-only secure cookie without disabling secure sessions',()
  assert.equal(validLoginProof(req,cookies,proof,https,true,secret),true);
  assert.equal(validLoginProof(req,cookies,proof,https,false,secret),false);
 });
+
+test('mobile proof is bound to the approved address actually opened, regardless of configured primary',()=>{
+ const named='http://sistemaary:28080',ip='http://10.20.20.154:28080';
+ for(const configured of [named,ip]){
+  for(const actual of [named,ip]){
+   const cookies=jar(),proof=loginProof(cookies,false,secret,actual);
+   const r={url:'http://localhost/api/login',headers:new Headers({host:new URL(actual).host,origin:'null',referer:actual+'/login'})};
+   assert.equal(loginFallbackCandidate(r,configured),true);
+   assert.equal(validLoginProof(r,cookies,proof,configured,false,secret),true);
+   const other=actual===ip?named:ip;
+   assert.equal(validLoginProof({...r,headers:new Headers({host:new URL(other).host,origin:'null',referer:other+'/login'})},cookies,proof,configured,false,secret),false);
+   assert.equal(validLoginProof({...r,headers:new Headers({host:new URL(actual).host,origin:'null',referer:other+'/login'})},cookies,proof,configured,false,secret),false);
+  }
+ }
+});
