@@ -4,8 +4,8 @@ export function validOrigin(origin,configured){
  try{const url=new URL(configured);return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&url.pathname==='/'&&!url.search&&!url.hash&&origin===url.origin;}catch{return false;}
 }
 
-// Both exact authorities are approved for this ARY LAN deployment. HTTPS and
-// other installations keep their configured origin; no wildcard or arbitrary IP.
+// Both exact authorities are approved for this ARY LAN deployment.
+// Other installations keep their configured origin; no wildcard or arbitrary IP.
 import {privateHost,validInternalPort} from './internal-access.mjs';
 const lanName='http://sistemaary:28080';
 const lanIP='http://10.20.20.154:28080';
@@ -13,6 +13,7 @@ export function allowedOrigins(configured=process.env.ARY_PUBLIC_ORIGIN,internal
  try{
   const url=new URL(configured);
   if(!validOrigin(url.origin,configured))return [];
+  if(url.origin==='https://sistemaary:28080'||url.origin==='https://10.20.20.154:28080')return [url.origin,url.hostname==='sistemaary'?'https://10.20.20.154:28080':'https://sistemaary:28080'];
   if(url.protocol!=='http:')return [url.origin];
   if(internalBind&&privateHost(internalBind)&&url.hostname==='sistemaary'&&validInternalPort(Number(url.port))){
    return [url.origin,'http://'+internalBind+':'+url.port];

@@ -65,3 +65,12 @@ test('mobile proof is bound to the approved address actually opened, regardless 
   }
  }
 });
+
+test('HTTPS mobile fallback accepts signed proof on the IP when the configured primary is the name',()=>{
+ const primary='https://sistemaary:28080',target='https://10.20.20.154:28080';
+ const cookies=jar(),proof=loginProof(cookies,true,secret,target);
+ const req={url:'https://localhost/api/login',headers:new Headers({host:'10.20.20.154:28080',origin:'null',referer:target+'/login','sec-fetch-site':'same-origin'})};
+ assert.equal(validLoginProof(req,cookies,proof,primary,true,secret),true);
+ const bad={...req,headers:new Headers({host:'10.20.20.154:28080',origin:'null',referer:primary+'/login'})};
+ assert.equal(validLoginProof(bad,cookies,proof,primary,true,secret),false);
+});

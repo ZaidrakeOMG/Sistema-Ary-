@@ -38,3 +38,19 @@ test('an explicit LAN launcher uses its own private bind address and custom port
   assert.equal(sameOrigin(req('10.20.20.154:28081','http://10.20.20.154:28081')),false);
  }finally{for(const k of keys){if(prior[k]===undefined)delete process.env[k];else process.env[k]=prior[k];}}
 });
+
+
+test('HTTPS LAN accepts each exact hostname and rejects cross-origin and foreign writes',async()=>{
+ const {sameOrigin}=await import('../src/lib/auth.mjs');
+ const saved=process.env.ARY_PUBLIC_ORIGIN;
+ try{
+  const a='https://sistemaary:28080',b='https://10.20.20.154:28080';
+  const req=(host,origin)=>new Request('https://localhost/api/login',{method:'POST',headers:{host:new URL(host).host,origin}});
+  for(const cfg of [a,b]){process.env.ARY_PUBLIC_ORIGIN=cfg;
+   assert.equal(sameOrigin(req(a,a)),true);assert.equal(sameOrigin(req(b,b)),true);
+   assert.equal(sameOrigin(req(a,b)),false);assert.equal(sameOrigin(req(b,a)),false);
+   assert.equal(sameOrigin(req(b,'https://10.20.20.155:28080')),false);
+   assert.equal(sameOrigin(req(b,'http://10.20.20.154:28080')),false);
+  }
+ }finally{if(saved===undefined)delete process.env.ARY_PUBLIC_ORIGIN;else process.env.ARY_PUBLIC_ORIGIN=saved;}
+});
