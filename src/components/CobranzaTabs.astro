@@ -1,0 +1,8 @@
+---
+import {canUse,moduleById,modulePath} from '../lib/modules.mjs';
+const {current}=Astro.props,user=Astro.locals.user;
+const tabs=[['cobranza','Bitácoras'],['cobranza-estadisticas','Estadísticas'],['cobranza-monitoreo','Monitoreo']].filter(([id])=>canUse(user,moduleById(id)));
+---
+<nav class="cb-tabs" aria-label="Apartados de Cartera de clientes">
+ {tabs.map(([id,label])=><a href={modulePath(id)} aria-current={current===id?'page':undefined}>{label}</a>)}
+</nav>

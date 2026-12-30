@@ -1,0 +1,33 @@
+---
+import Shell from '../../../layouts/Shell.astro';
+import CobranzaTabs from '../../../components/CobranzaTabs.astro';
+import {canMonitor} from '../../../lib/cobranza.mjs';
+if(!canMonitor(Astro.locals.user))return new Response('Acceso restringido',{status:403});
+---
+<Shell title="Cartera de clientes · Monitoreo">
+ <link rel="stylesheet" href="/ary-cobranza.css?v=2"/>
+ <section class="cb cb-monitor" id="cb-monitor-app">
+  <header class="cb-head"><div><h1>Cartera de clientes</h1><p>Monitoreo · Bitácora de actividad de Crédito y Cobranza</p></div></header>
+  <CobranzaTabs current="cobranza-monitoreo"/>
+  <section class="cb-panel cb-filters">
+   <label>Colaborador<select id="cm-user"><option value="">Todos los colaboradores</option></select></label>
+   <label>Desde<input type="date" id="cm-from"/></label>
+   <label>Hasta<input type="date" id="cm-to"/></label>
+   <button class="primary" type="button" id="cm-refresh">Consultar</button>
+   <button class="outline" type="button" id="cm-today">Hoy</button>
+  </section>
+  <p id="cm-message" role="status" aria-live="polite"></p>
+  <div class="cb-kpis" id="cm-kpis"></div>
+  <section class="cb-panel">
+   <div class="cb-summary-head"><h2>Actividad de hoy</h2><span id="cm-date" class="cb-refresh-note"></span></div>
+   <p>Última conexión y movimientos registrados, aunque el filtro consulte otra fecha.</p>
+   <div class="cb-scroll"><table><thead><tr><th>Colaborador</th><th>Último inicio de sesión</th><th>Última actividad ARY</th><th>PDF de hoy</th><th>Consultó Bitácoras hoy</th><th>Última consulta de Bitácoras</th></tr></thead><tbody id="cm-today-rows"></tbody></table></div>
+  </section>
+  <section class="cb-panel">
+   <div class="cb-summary-head"><h2>Bitácora diaria</h2><span class="cb-refresh-note" id="cm-range"></span></div>
+   <div class="cb-scroll"><table><thead><tr><th>Fecha</th><th>Colaborador</th><th>Actividad</th><th>Inicio de sesión</th><th>Último acceso</th><th>PDF cargados</th><th>Última carga</th><th>Consultas de Bitácoras</th><th>Última consulta</th></tr></thead><tbody id="cm-history-rows"></tbody></table></div>
+  </section>
+  <p class="cb-muted">Las consultas cuentan la apertura o cambio de corte servido correctamente por el sistema. La presencia del portal, sus consultas y sus cargas no acreditan tiempo trabajado. No se registran teclas, pantallas ni otras aplicaciones. Las consultas anteriores a esta actualización no tienen seguimiento histórico.</p>
+ </section>
+ <script is:inline src="/ary-cobranza-monitor.js?v=1" defer></script>
+</Shell>

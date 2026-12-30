@@ -5,8 +5,10 @@ import {canUse,moduleById} from './modules.mjs';
 import {classify,daysDue,localDay,STATIONS,MAX_PDF_BYTES,parseCobranzaPdf} from './cobranza-parser.mjs';
 export const COBRANZA_PERMISSION='Cobranza · Bitácoras';
 export const STATS_PERMISSION='Cobranza · Estadísticas';
+export const MONITOR_PERMISSION='Cobranza · Monitoreo';
 export const canReports=user=>canUse(user,moduleById('cobranza'));
 export const canStats=user=>canUse(user,moduleById('cobranza-estadisticas'));
+export const canMonitor=user=>canUse(user,moduleById('cobranza-monitoreo'));
 const assigned=u=>u?.activo&&Array.isArray(u.apps)&&u.apps.includes(COBRANZA_PERMISSION);
 export const threshold=()=>{const n=Number(process.env.COBRANZA_DIAS_AVISO??15);return Number.isInteger(n)&&n>=1&&n<=90?n:15;};
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
@@ -79,6 +81,19 @@ export async function recordPresence(user,login=false){
    VALUES(@id,@fecha,@ahora,@ahora,CASE WHEN @login=1 THEN @ahora END,CASE WHEN @login=1 THEN @ahora END);
  COMMIT TRANSACTION;`);
 }
+// Registra una consulta de Bitácoras servida correctamente, no pulsaciones ni tiempo trabajado.
+export async function recordBitacoraConsultation(user,poolProvider=db){
+ if(!assigned(user))return;
+ const pool=await poolProvider();
+ await pool.request().input('id',sql.Int,user.id).input('fecha',sql.Date,localDay()).query(`
+ SET XACT_ABORT ON; BEGIN TRANSACTION;
+ DECLARE @ahora datetime2(0)=SYSUTCDATETIME();
+ UPDATE dbo.CobranzaConsultasDiarias WITH(UPDLOCK,HOLDLOCK)
+ SET consultas=consultas+1,ultima_consulta=@ahora WHERE usuario_id=@id AND fecha=@fecha;
+ IF @@ROWCOUNT=0 INSERT dbo.CobranzaConsultasDiarias(usuario_id,fecha,consultas,primera_consulta,ultima_consulta)
+ VALUES(@id,@fecha,1,@ahora,@ahora);
+ COMMIT TRANSACTION;`);
+}
 export async function alertSummary(user){
  const pool=await db(),today=localDay(),days=threshold();
  const latest=(await rowsOf(pool.request(),'SELECT TOP 1 id,CONVERT(varchar(10),fecha_contable,23) fecha_contable FROM dbo.CobranzaReportes ORDER BY fecha_contable DESC,id DESC'))[0];
@@ -87,16 +102,29 @@ export async function alertSummary(user){
  const loaded=(await rowsOf(pool.request().input('today',sql.Date,today).input('uid',sql.Int,user.id),'SELECT COUNT(*) n FROM dbo.CobranzaReportes WHERE fecha_contable=@today AND fecha_carga=@today AND usuario_id=@uid'))[0].n;
  return {today,threshold:days,latest:latest||null,loaded:Number(loaded)>0,tracked:assigned(user),...counts};
 }
+// Statistics is intentionally aggregate-only. Individual activity belongs to Monitoreo.
 export async function statistics(from,to){
  if(!validDate(from)||!validDate(to)||from>to||daysDue(to,from)>92)throw error('Elige un rango de hasta 93 días válido.');
- const pool=await db(),params=()=>pool.request().input('from',sql.Date,from).input('to',sql.Date,to);
- const [users,activity,uploads]=await Promise.all([
+ const pool=await db(),uploads=await rowsOf(pool.request().input('from',sql.Date,from).input('to',sql.Date,to),'SELECT CONVERT(varchar(10),fecha_carga,23) fecha,COUNT(*) reportes,COUNT(CASE WHEN fecha_carga=fecha_contable THEN 1 END) reportes_del_dia,SUM(total_documentos) documentos FROM dbo.CobranzaReportes WHERE fecha_carga BETWEEN @from AND @to GROUP BY fecha_carga ORDER BY fecha_carga');
+ return {from,to,today:localDay(),uploads};
+}
+export async function monitoring(from,to,poolProvider=db){
+ if(!validDate(from)||!validDate(to)||from>to||daysDue(to,from)>92)throw error('Elige un rango de hasta 93 días válido.');
+ const pool=await poolProvider(),today=localDay(),params=()=>pool.request().input('from',sql.Date,from).input('to',sql.Date,to).input('today',sql.Date,today);
+ const installed=await rowsOf(pool.request(),"SELECT CASE WHEN OBJECT_ID(N'dbo.CobranzaConsultasDiarias',N'U') IS NULL THEN 0 ELSE 1 END disponible");
+ if(!installed[0]?.disponible)throw error('Ejecuta sql/cobranza_monitoreo.sql en la base del Sistema ARY para habilitar Monitoreo.',503);
+ const [users,activity,uploads,consultations,lastActivity,lastConsultation,lastUpload]=await Promise.all([
   rowsOf(pool.request(),'SELECT id,nombre_completo,activo,apps_permitidas FROM dbo.usuarios ORDER BY nombre_completo'),
-  rowsOf(params(),'SELECT usuario_id,CONVERT(varchar(10),fecha,23) fecha,primer_acceso,ultimo_acceso,primer_login,ultimo_login FROM dbo.CobranzaActividadDiaria WHERE fecha BETWEEN @from AND @to'),
-  rowsOf(params(),'SELECT usuario_id,CONVERT(varchar(10),fecha_carga,23) fecha,COUNT(*) reportes,COUNT(CASE WHEN fecha_carga=fecha_contable THEN 1 END) reportes_del_dia,SUM(total_documentos) documentos,MAX(creado_en) ultima_carga FROM dbo.CobranzaReportes WHERE fecha_carga BETWEEN @from AND @to GROUP BY usuario_id,fecha_carga')
+  rowsOf(params(),'SELECT usuario_id,CONVERT(varchar(10),fecha,23) fecha,primer_acceso,ultimo_acceso,primer_login,ultimo_login FROM dbo.CobranzaActividadDiaria WHERE fecha BETWEEN @from AND @to OR fecha=@today'),
+  rowsOf(params(),'SELECT usuario_id,CONVERT(varchar(10),fecha_carga,23) fecha,COUNT(*) reportes,MAX(creado_en) ultima_carga FROM dbo.CobranzaReportes WHERE fecha_carga BETWEEN @from AND @to OR fecha_carga=@today GROUP BY usuario_id,fecha_carga'),
+  rowsOf(params(),'SELECT usuario_id,CONVERT(varchar(10),fecha,23) fecha,consultas,primera_consulta,ultima_consulta FROM dbo.CobranzaConsultasDiarias WHERE fecha BETWEEN @from AND @to OR fecha=@today'),
+  rowsOf(pool.request(),'SELECT usuario_id,MAX(ultimo_login) ultimo_login,MAX(ultimo_acceso) ultimo_acceso FROM dbo.CobranzaActividadDiaria GROUP BY usuario_id'),
+  rowsOf(pool.request(),'SELECT usuario_id,MAX(ultima_consulta) ultima_consulta FROM dbo.CobranzaConsultasDiarias GROUP BY usuario_id'),
+  rowsOf(pool.request(),'SELECT usuario_id,MAX(creado_en) ultima_carga FROM dbo.CobranzaReportes GROUP BY usuario_id')
  ]);
- const ids=new Set([...activity,...uploads].map(x=>x.usuario_id));
+ const ids=new Set([...lastActivity,...lastConsultation,...lastUpload].map(x=>x.usuario_id));
  const staff=users.filter(u=>{let apps=[];try{apps=JSON.parse(u.apps_permitidas||'[]');}catch{}return ids.has(u.id)||(u.activo&&Array.isArray(apps)&&apps.includes(COBRANZA_PERMISSION));}).map(u=>({id:u.id,nombre:u.nombre_completo,activo:Boolean(u.activo)}));
- return {from,to,today:localDay(),staff,activity,uploads};
+ // Last login/access are all-time; today's counters are returned even when searching another date.
+ return {from,to,today,staff,activity,uploads,consultations,lastActivity,lastConsultation,lastUpload};
 }
 export function apiError(e){if(e.status)return Response.json({error:e.message},{status:e.status});console.error('Cobranza:',e.message);return Response.json({error:'Cobranza no disponible. Revisa que esté instalada la migración sql/cobranza.sql.'},{status:503});}
