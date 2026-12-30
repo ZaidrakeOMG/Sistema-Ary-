@@ -12,6 +12,7 @@
   const fields=new FormData(form);
   const email=String(fields.get('email')||'').trim();
   const password=String(fields.get('password')||'');
+  const proof=String(fields.get('proof')||'');
   if(!email||!password){show('Escribe tu correo y contraseña.');return;}
   busy=true;button.disabled=true;button.textContent='Verificando acceso…';
   show('Verificando tus credenciales…','pending');
@@ -20,7 +21,7 @@
   let leaving=false;
   try{
    const options={credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal,headers:{Accept:'application/json'}};
-   const r=await fetch(form.action,{...options,method:'POST',headers:{...options.headers,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+   const r=await fetch(form.action,{...options,method:'POST',headers:{...options.headers,'Content-Type':'application/json'},body:JSON.stringify({email,password,proof})});
    const j=await r.json().catch(()=>null);
    if(!r.ok||j?.ok!==true){
     const messages={400:'Revisa el correo y la contraseña.',401:'Correo o contraseña incorrectos, o cuenta inactiva.',403:'El servidor rechazó el origen de acceso. Usa la dirección HTTPS configurada.',429:'Demasiados intentos. Intenta más tarde.',503:'No se pudo consultar la autenticación en el servidor.'};

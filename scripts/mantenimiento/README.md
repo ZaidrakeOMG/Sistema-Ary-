@@ -121,3 +121,9 @@ El atributo data-ary-theme-choice del elemento html coincidía con el selector d
 - Reporte por periodo con resumen, detalle, impresión/guardar PDF y casos por revisar. El tipo C y alta de cliente/vehículo en una misma estación son criterios provisionales; no inferir bajas no registradas. Confirmar con Crédito y Cobranza.
 - El rol admin ya previsto en el esquema de ARY puede gestionar permisos y contraseñas de roles ordinarios; el Super Admin titular mantiene acceso completo. La eliminación se bloquea si hay historial relacionado. No se crean cuentas automáticamente. Si el rol admin no existe en la BD ARY, solicitar su alta autorizada allí, nunca en Polaris.
 - Actualizar con git pull --ff-only origin sistema-astro, npm test, npm run build y npm start. No ejecutar scripts de migración para esta actualización.
+
+
+## v0.2.77: compatibilidad del inicio de sesión en móviles
+- Si el navegador omite Origin o envía literalmente null, solo el POST a /api/login puede recurrir a una prueba aleatoria de corta duración (cookie HttpOnly, SameSite Strict y campo del formulario), con el destino y Host coincidentes con ARY_PUBLIC_ORIGIN. Los orígenes explícitos distintos, Referer externos y señales de navegación entre sitios se rechazan; las demás escrituras conservan la validación estricta.
+- Usar exactamente la dirección anunciada al iniciar el servidor, incluido esquema y puerto. No se cambia TLS, configuración del origen, sesiones de usuario, permisos ni SQL. Si el navegador bloquea cookies, no podrá iniciar sesión.
+- Si el portal está en HTTP, las credenciales y la sesión viajan sin cifrado; preferir el HTTPS confiable ya configurado en dispositivos corporativos. No iniciar un modo HTTP alternativo ni ignorar certificados.

@@ -1,4 +1,5 @@
 import {login,setSession,sameOrigin,session} from '../../lib/auth.mjs';
+import {loginFallbackCandidate,validLoginProof} from '../../lib/login-origin.mjs';
 import pkg from '../../../package.json';
 import {recordPresence} from '../../lib/cobranza.mjs';
 import {EXAM_PATH} from '../../lib/modules.mjs';
@@ -10,12 +11,18 @@ export async function GET({url,cookies}){
 export async function POST({request,cookies,redirect}){
  const json=(request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()==='application/json';
  const fail=(code,msg,status)=>json?Response.json({error:msg,code},{status,headers}):redirect('/login?error='+code,303);
- // Defense in depth; JSON requests still require the configured trusted Origin.
- if(!sameOrigin(request))return fail('origen','Origen no autorizado. Usa la dirección configurada de Sistema ARY.',403);
+ // The ordinary path requires the exact Origin. A missing or opaque Origin
+ // may use only the same-target, same-browser login proof; never a foreign Origin.
+ const direct=sameOrigin(request);
+ if(!direct&&!loginFallbackCandidate(request))return fail('origen','Origen no autorizado. Usa la dirección configurada de Sistema ARY.',403);
  const length=Number(request.headers.get('content-length')||0);
  if(length>8192)return fail('datos','Solicitud demasiado grande.',413);
- let email,pass;
- try{const f=json?await request.json():Object.fromEntries(await request.formData());email=String(f.email||'').trim().toLowerCase();pass=String(f.password||'');}catch{return fail('datos','Solicitud incorrecta.',400);}
+ let email,pass,proof;
+ try{const f=json?await request.json():Object.fromEntries(await request.formData());email=String(f.email||'').trim().toLowerCase();pass=String(f.password||'');proof=typeof f.proof==='string'?f.proof:'';}catch{return fail('datos','Solicitud incorrecta.',400);}
+ if(!direct&&!validLoginProof(request,cookies,proof)){
+  console.warn('Login origen móvil: prueba de acceso ausente, inválida o expirada. Recargar /login.');
+  return fail('origen','No se pudo verificar esta sesión de acceso. Recarga la página de Sistema ARY e intenta de nuevo.',403);
+ }
  if(!email||email.length>100||!pass||pass.length>256)return fail('datos','Escribe tu correo y contraseña.',400);
  const now=Date.now();for(const [key,v] of attempts)if(v.until<now)attempts.delete(key);
  const key=email;const prev=attempts.get(key)||{count:0,until:now+600000};
